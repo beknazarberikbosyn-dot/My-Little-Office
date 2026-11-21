@@ -78,6 +78,7 @@
             <button class="btn big" id="btn-start">Начать рабочий день</button>
             <button class="btn hidden" id="btn-archive">Архив</button>
             <button class="btn" id="btn-how">Как играть</button>
+            <button class="btn" id="btn-prologue">Пролог</button>
             <button class="btn install hidden" id="btn-install">Установить игру</button>
           </div>
           <div id="install-help" class="hidden"></div>
@@ -97,6 +98,12 @@
       </div>
 
       <div id="board" class="hidden"></div>
+      <div id="prologue" class="hidden">
+        <div id="pro-era"></div>
+        <button class="btn" id="pro-skip" title="Esc">Пропустить ▸▸</button>
+        <div id="pro-hint">клик или пробел — дальше</div>
+        <p id="pro-cap"></p>
+      </div>
       <div id="rotate"><div><b>Поверните телефон</b><span>Офис «Кря Индастриз» широкий — играть удобнее горизонтально.</span></div></div>
       <div id="fade"></div>
       <div id="held-stamp"><i class="st-handle"></i><i class="st-base"></i></div>
@@ -119,6 +126,7 @@
   <script src="js/world.js"></script>
   <script src="js/ui.js"></script>
   <script src="js/board.js"></script>
+  <script src="js/prologue.js"></script>
   <script src="js/saves.js"></script>
   <script src="js/install.js"></script>
   <script src="js/main.js"></script>

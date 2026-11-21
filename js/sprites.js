@@ -121,6 +121,17 @@ const Spr = (() => {
     } else if (arms === 'clip') {
       R(x - 7, top + 1, 2, 7, body); R(x - 7, top + 8, 2, 2, skin);
       R(x + 2, top + 1, 6, 8, '#8a5a2a'); R(x + 3, top + 2, 4, 6, '#fff'); R(x + 3, top + 3, 3, 1, '#888');
+    } else if (arms === 'point') {
+      /* указывает рукой в сторону взгляда (вправо, если смотрит вниз); o.high — вверх-вбок */
+      const s = dir === 'left' ? -1 : 1, a = f % 2;
+      const bx = s > 0 ? x - 7 : x + 5;
+      R(bx, top + 1, 2, 7, s > 0 ? body : bodyD); R(bx, top + 8, 2, 2, skin);
+      const sx = s > 0 ? x + 5 : x - 7;
+      if (o.high) {
+        R(sx, top, 2, 2, body); R(sx + 2 * s, top - 2, 2, 2, body); R(sx + 4 * s, top - 4 - a, 2, 2, skin);
+      } else {
+        R(s > 0 ? sx : sx - 4, top + 1 - a, 6, 2, body); R(s > 0 ? sx + 6 : sx - 6, top + 1 - a, 2, 2, skin);
+      }
     } else if (arms === 'hammer') {
       const up = f % 2;
       R(x - 7, top + 1, 2, 7, body); R(x - 7, top + 8, 2, 2, skin);

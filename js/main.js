@@ -88,8 +88,8 @@ const Game = (() => {
     Saves.create();
     Sim.newGame();
     freshDay();
-    start();
-    setTimeout(save, 1200);
+    /* сначала — пролог об эволюции лидерства, потом первый рабочий день */
+    Prologue.play(() => { start(); setTimeout(save, 1200); });
   }
   /* Автосохранение */
   let lastSave = 0;
@@ -215,7 +215,8 @@ const Game = (() => {
     World.update(G.paused ? 0 : dt);
     ctx.setTransform(DS, 0, 0, DS, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    if (G.phase === 'board' || G.phase === 'verdict') Board.render(ctx, dt);
+    if (G.phase === 'prologue') Prologue.render(ctx, dt);
+    else if (G.phase === 'board' || G.phase === 'verdict') Board.render(ctx, dt);
     else World.render(ctx);
     UI.update(dt);
     Sfx.setChaos(G.phase === 'day' ? G.chaos : 0);
@@ -248,6 +249,7 @@ const Game = (() => {
       if (h) { Sfx.play('click'); h.cb(); }
     });
     window.addEventListener('keydown', ev => {
+      if (G.phase === 'prologue' && Prologue.onKey(ev)) { ev.preventDefault(); return; }
       if (UI.onKey(ev)) { ev.preventDefault(); return; }
       const k = ev.key.toLowerCase();
       if (k === ' ' && G.phase === 'day') { ev.preventDefault(); togglePause(); }
@@ -260,6 +262,10 @@ const Game = (() => {
     $('btn-how').addEventListener('click', () => { $('how').classList.toggle('hidden'); $('archive').classList.add('hidden'); Sfx.init(); Sfx.play('click'); });
     $('btn-archive').addEventListener('click', () => { renderArchive(); $('archive').classList.toggle('hidden'); $('how').classList.add('hidden'); Sfx.init(); Sfx.play('click'); });
     $('archive').addEventListener('click', onArchiveClick);
+    $('btn-prologue').addEventListener('click', () => {
+      Sfx.init(); Sfx.play('click');
+      Prologue.play(() => { Sfx.stopMusic(); G.phase = 'title'; $('title').classList.remove('hidden'); });
+    });
     $('pause').addEventListener('click', ev => {
       const b = ev.target.closest('button');
       if (!b) { togglePause(); return; }
@@ -275,7 +281,7 @@ const Game = (() => {
     window.dbg = {
       get G() { return G; },
       skip(min) { for (let i = 0; i < min && G.phase === 'day'; i++) { Sim.minute(); G.time++; if (G.time >= CFG.DAY_END) { endOfDay(); break; } } },
-      start, nextDay, newCareer, continueGame, save,
+      start, nextDay, newCareer, continueGame, save, prologue: Prologue,
       speed(n) { G.speed = n; },
     };
     requestAnimationFrame(loop);

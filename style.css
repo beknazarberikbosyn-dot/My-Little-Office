@@ -630,6 +630,28 @@ table.rep tr.big td { font-size: 1.05rem; font-weight: 700; }
 #fade b { display: block; font-family: var(--f-head); font-weight: 400; font-size: 3rem; color: #ffd23f; margin-bottom: 0.9rem; }
 #fade span { font-size: 1.15rem; line-height: 1.5; }
 
+/* ---------- Пролог ---------- */
+#prologue { position: absolute; inset: 0; z-index: 50; pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none; }
+#pro-era {
+  position: absolute; left: calc(var(--u) * 14); top: calc(var(--u) * 24);
+  color: #ffe9b8; text-shadow: 0 0.12rem 0 rgba(0,0,0,0.85);
+  background: rgba(18, 8, 4, 0.72); border-left: 0.22rem solid #ffd23f; padding: 0.3rem 0.75rem 0.35rem 0.6rem;
+  opacity: 0; transform: translateY(-0.3rem); transition: opacity 0.8s, transform 0.8s;
+}
+#pro-era.show { opacity: 1; transform: none; }
+#pro-era b { display: block; font-family: var(--f-head); font-weight: 400; font-size: 1.35rem; color: #ffd23f; letter-spacing: 0.02em; }
+#pro-era span { font-size: 0.85rem; font-weight: 700; }
+#pro-skip { position: absolute; right: calc(var(--u) * 6); top: calc(var(--u) * 2.5); font-size: 0.72rem; padding: 0.12rem 0.55rem; opacity: 0.85; }
+#pro-hint { position: absolute; left: calc(var(--u) * 8); top: calc(var(--u) * 3.5); font-size: 0.66rem; color: #8a7a6a; }
+#pro-cap {
+  position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--u) * 60); margin: 0;
+  display: flex; align-items: center; justify-content: center; text-align: center;
+  padding: 0 calc(var(--u) * 34);
+  font-family: var(--f-serif); font-style: italic; font-weight: 400; font-size: 1.12rem; line-height: 1.45; color: #fff3d6;
+}
+#pro-cap .ghost { color: transparent; }
+#pro-cap i { font-style: normal; font-size: 0.7rem; color: #ffd23f; margin-left: 0.4rem; animation: blink 0.9s infinite; }
+
 /* ---------- Анимации ---------- */
 @keyframes bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-0.25rem); } }
 @keyframes jitter { 0% { translate: 0 0; } 25% { translate: 1px -1px; } 50% { translate: -1px 1px; } 75% { translate: 1px 1px; } }

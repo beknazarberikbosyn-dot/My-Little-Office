@@ -3,7 +3,8 @@
 const Sfx = (() => {
   let ac = null, master = null, sfxBus = null, musBus = null;
   let muted = false, musicOn = false, chaos = 0;
-  let step = 0, nextT = 0, timer = null, noiseBuf = null;
+  let step = 0, nextT = 0, timer = null, noiseBuf = null, track = 'office';
+  const MUS_VOL = { office: 0.16, calm: 0.3 };
 
   function init() {
     if (ac) { if (ac.state === 'suspended') ac.resume(); return; }
@@ -69,6 +70,9 @@ const Sfx = (() => {
     purr() { for (let i = 0; i < 6; i++) noise(0.06, 0.12, i * 0.07, 180); },
     flush() { noise(0.6, 0.18, 0, 900); },
     knock() { noise(0.05, 0.4, 0, 500); noise(0.05, 0.4, 0.14, 500); noise(0.05, 0.35, 0.28, 500); },
+    /* пролог: переход сквозь время и гудок паровоза */
+    warp() { tone(180, 1.5, 'sine', 0.1, 0, null, 900); tone(270, 1.3, 'triangle', 0.05, 0.12, null, 1100); noise(1.3, 0.05, 0, 2400, null, 'bandpass'); },
+    whistle() { [0, 0.6].forEach(d => { tone(740, 0.5, 'sine', 0.07, d); tone(932, 0.5, 'sine', 0.05, d); }); noise(0.8, 0.04, 0.1, 5000, null, 'highpass'); },
   };
 
   /* ---------- Музыка: простой бодрый луп в духе пиксельных ферм ---------- */
@@ -82,9 +86,40 @@ const Sfx = (() => {
   ];
   const BASS = [41, 48, 50, 46, 41, 46, 45, 48];
 
+  /* ---------- Спокойная мелодия пролога: I–V–vi–IV, мягкие треугольники и арфа-арпеджио ---------- */
+  const CALM_CH = [[60, 64, 67], [59, 62, 67], [57, 60, 64], [57, 60, 65], [60, 64, 67], [59, 62, 67], [57, 60, 65], [55, 59, 62]];
+  const CALM_BASS = [48, 43, 45, 41, 48, 43, 41, 43];
+  const CALM_MEL = [
+    76, 0, 0, 79, 0, 0, 76, 74,   74, 0, 0, 0, 71, 0, 74, 0,
+    72, 0, 0, 76, 0, 0, 74, 72,   69, 0, 0, 0, 0, 0, 72, 0,
+    76, 0, 79, 0, 81, 0, 79, 76,  74, 0, 0, 79, 0, 0, 74, 0,
+    72, 0, 74, 0, 76, 0, 72, 69,  71, 0, 0, 0, 74, 0, 0, 0,
+  ];
+  function schedCalm(i, dur, t0) {
+    const bar = Math.floor(i / 8) % 8, k = i % 8, ch = CALM_CH[bar];
+    const m = CALM_MEL[i % CALM_MEL.length];
+    if (m) {
+      tone(N(m), dur * 2.4, 'triangle', 0.17, t0, musBus);
+      tone(N(m), dur * 1.6, 'sine', 0.05, t0 + dur * 3, musBus);   /* мягкое эхо */
+    }
+    tone(N(ch[[0, 1, 2, 1][k % 4]] + (k >= 4 ? 12 : 0)), dur * 1.8, 'sine', 0.06, t0, musBus);
+    if (k === 0) {
+      tone(N(CALM_BASS[bar]), dur * 7, 'triangle', 0.2, t0, musBus);
+      ch.forEach(n => tone(N(n - 12), dur * 8, 'sine', 0.03, t0, musBus));
+    }
+    if (k === 4) tone(N(CALM_BASS[bar] + 7), dur * 3, 'triangle', 0.1, t0, musBus);
+  }
+
   function sched() {
     if (!ac || !musicOn) return;
     while (nextT < ac.currentTime + 0.2) {
+      if (track === 'calm') {
+        const dur = 60 / 78 / 2;
+        schedCalm(step % 64, dur, Math.max(0, nextT - ac.currentTime));
+        step++;
+        nextT += dur;
+        continue;
+      }
       const bpm = 100 + chaos * 0.55;
       const dur = 60 / bpm / 2;
       const i = step % LEAD.length;
@@ -113,6 +148,22 @@ const Sfx = (() => {
     if (!timer) timer = setInterval(sched, 50);
   }
   function stopMusic() { musicOn = false; }
+  /* Смена мелодии: 'office' — бодрый офисный луп, 'calm' — спокойная тема пролога. Плавный кроссфейд */
+  function setTrack(name) {
+    if (track === name) return;
+    if (!ac || !musicOn) {
+      track = name; step = 0;
+      if (musBus) { musBus.gain.cancelScheduledValues(0); musBus.gain.value = MUS_VOL[name]; }
+      return;
+    }
+    const g = musBus.gain, now = ac.currentTime;
+    g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(0.0001, now + 0.5);
+    setTimeout(() => {
+      track = name; step = 0; nextT = ac.currentTime + 0.05;
+      const n = ac.currentTime;
+      g.cancelScheduledValues(n); g.setValueAtTime(0.0001, n); g.linearRampToValueAtTime(MUS_VOL[name], n + 0.8);
+    }, 520);
+  }
 
   function play(name) { if (!ac || muted) return; try { S[name] && S[name](); } catch (e) { /* звук — не критично */ } }
   function setMuted(m) {
@@ -120,7 +171,7 @@ const Sfx = (() => {
     if (master) master.gain.value = m ? 0 : 0.55;
   }
   return {
-    init, play, startMusic, stopMusic,
+    init, play, startMusic, stopMusic, setTrack,
     setChaos: c => { chaos = c; },
     toggleMute() { setMuted(!muted); return muted; },
     isMuted: () => muted,
