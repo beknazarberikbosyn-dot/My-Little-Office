@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-22T16:27:27.664Z",
+        "reason": "Codex review: js/ui.js assigns sky, portrait and title duck sprite URLs at runtime."
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-22T16:27:27.679Z",
+        "reason": "Codex review: inset green phosphor glow belongs to the simulated CRT terminal."
+      },
+      {
+        "rule": "low-contrast",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-22T16:27:27.693Z",
+        "reason": "Codex review: remaining title logo has a dark #6b3410 outline around #ffd23f letters. Install and hint contrast fixed separately."
+      }
+    ]
+  }
+}
