@@ -28,7 +28,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 #stage { position: relative; }
-#game { display: block; image-rendering: pixelated; image-rendering: crisp-edges; }
+#game { display: block; filter: saturate(1.13) contrast(1.055); image-rendering: pixelated; image-rendering: crisp-edges; }
 #ui { position: absolute; inset: 0; pointer-events: none; }
 .hidden { display: none !important; }
 b, strong { font-weight: 800; }
@@ -36,7 +36,9 @@ img { image-rendering: pixelated; }
 
 /* ---------- Деревянные рамки ---------- */
 .wood {
-  background: #f7d79a;
+  background-color: #f7d79a;
+  background-image: linear-gradient(#ffefbf77, transparent 32%, #ad54121c),
+    repeating-linear-gradient(0deg, transparent 0 5px, #a0541510 5px 6px, #fff7cf22 6px 7px);
   border: 0.22rem solid #5e2c0c;
   border-radius: 0.3rem;
   box-shadow:
@@ -372,37 +374,41 @@ ul.news li.big { color: #ffe46a; }
 .help .keys { list-style: none; padding-left: 0; }
 
 /* ---------- Диалоги ---------- */
+#ui:has(#dialog:not(.hidden)) #hotbar { visibility: hidden; }
 #dialog {
-  position: absolute; right: 0.45rem; bottom: 0.45rem;
-  width: min(48rem, calc(100% - 22.5rem)); display: flex; gap: 0.45rem; pointer-events: auto; z-index: 30;
-  animation: rise 0.18s ease-out;
+  position: absolute; inset: auto 0 0; display: flex; align-items: end; justify-content: center;
+  z-index: 30; isolation: isolate; pointer-events: none; animation: rise 0.18s ease-out;
+  --portrait: calc(var(--u) * 96);
 }
-#dialog.board { right: 50%; transform: translateX(50%); width: min(48rem, 97%); animation: none; }
-#dlg-box { flex: 1; min-height: 9rem; padding: 0.85rem 1.05rem 1.2rem; font-size: 1rem; line-height: 1.42; cursor: pointer; position: relative; }
+#dialog::before {
+  content: ""; position: absolute; inset: calc(-32 * var(--u)) 0 0; z-index: -1;
+  background: linear-gradient(transparent, rgba(21,15,38,.65) 36%, #130f20 98%);
+}
+#dialog canvas { width: var(--portrait); height: auto; flex: none; image-rendering: pixelated; }
+#dlg-img { transform: scaleX(-1); }
+#dlg-listener { filter: brightness(.79) saturate(.85); }
+#dialog:not(.conversation) #dlg-listener { display: none; }
+#dlg-box {
+  position: relative; flex: 0 1 calc(300 * var(--u)); min-width: 0; margin: 0 -.48rem .7rem;
+  padding: .75rem 1.1rem 1.1rem; pointer-events: auto; max-height: calc(249 * var(--u)); overflow-y: auto;
+  background: linear-gradient(#30263a,#1f1929); border: 2px solid #1a1120;
+  box-shadow: inset 0 0 0 2px #ba814c, inset 0 0 0 4px #473040;
+  color: #fff1d3; font-size: max(14px, 1.14rem); line-height: 1.4; cursor: pointer;
+}
+#dlg-speaker { display: flex; flex-wrap: wrap; gap: .15rem .7rem; align-items: baseline; padding-bottom: .35rem; margin-bottom: .4rem; border-bottom: 1px solid #87583d; }
+#dlg-name { font-family: var(--f-head); font-size: 1.1em; color: #ffcf72; }
+#dlg-title { font-size: max(12px, .94rem); color: #e8c79f; }
 #dlg-text { white-space: pre-line; min-height: 2.8rem; }
-#dlg-opts { display: flex; flex-direction: column; gap: 0.12rem; margin-top: 0.45rem; }
-.opt {
-  text-align: left; background: transparent; border: 0; font-family: inherit; font-size: 0.95rem;
-  color: #3b1f0a; padding: 0.18rem 0.45rem; cursor: pointer; border-radius: 0.1rem;
-}
-.opt::before { content: '▸ '; color: #b06a2a; }
-.opt:hover { background: #ffe9b8; }
-.opt:hover::before { color: #d23c3c; }
-.opt.danger { color: #b01a10; font-weight: 700; }
-#dlg-next { position: absolute; right: 0.9rem; bottom: 0.35rem; opacity: 0; color: #d23c3c; animation: bob 0.7s ease-in-out infinite; }
+#dlg-opts { display: flex; flex-direction: column; gap: .1rem; margin-top: .45rem; }
+.opt { text-align: left; background: transparent; border: 0; font-family: inherit; font-size: max(13px, 1.02rem);
+  color: #ffe2ac; padding: .2rem .42rem; cursor: pointer; }
+.opt::before { content: '▸ '; color: #ffb754; }
+.opt:hover, .opt:focus-visible { background: #54394a; color: white; }
+.opt.danger { color: #ff9486; font-weight: 800; }
+#dlg-next { position: absolute; right: .8rem; bottom: .28rem; opacity: 0; color: #ffcf72; animation: bob .7s ease-in-out infinite; }
 #dlg-next.show { opacity: 1; }
-#dlg-port { width: 9.4rem; flex: none; display: flex; flex-direction: column; align-items: center; padding: 0.55rem; }
-.port-frame {
-  width: 7.2rem; height: 7.2rem; background: #8fc7e8; border: 0.16rem solid #8a4a1a; overflow: hidden;
-  box-shadow: inset 0 -1.6rem 0 #74b06a;
-}
-.port-frame img { width: 100%; height: 100%; display: block; }
-#dialog.board .port-frame { background: #b88aa8; box-shadow: inset 0 -1.6rem 0 #6a3a2a; }
-#dlg-name {
-  font-family: var(--f-head); font-size: 0.74rem; margin-top: 0.4rem; text-align: center;
-  background: #fff3d6; border: 0.12rem solid #8a4a1a; padding: 0.25rem 0.3rem; line-height: 1.5;
-}
-#dlg-title { font-size: 0.7rem; color: #7a4a1a; text-align: center; margin-top: 0.2rem; line-height: 1.2; }
+@media (prefers-reduced-motion: reduce) { #dialog, #dlg-next { animation: none; } }
+
 
 /* ---------- Комнаты ---------- */
 .room { font-size: 0.86rem; }
@@ -661,7 +667,7 @@ table.rep tr.big td { font-size: 1.05rem; font-weight: 700; }
 @keyframes slideIn { from { transform: translateX(-1.5rem); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes rowIn { from { opacity: 0; transform: translateX(-0.6rem); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { transform: scale(0.94); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes rise { from { translate: 0 1rem; opacity: 0; } to { translate: 0 0; opacity: 1; } }
+@keyframes rise { from { translate: 0 .45rem; } to { translate: 0 0; } }
 @keyframes stampIn {
   from { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1.9); opacity: 0; }
   to { transform: translate(-50%, -50%) rotate(var(--rot)) scale(1); opacity: 0.85; }
@@ -684,9 +690,9 @@ table.rep tr.big td { font-size: 1.05rem; font-weight: 700; }
   .staff { grid-template-columns: repeat(2, 1fr); }
   .crt-cols { grid-template-columns: 1fr; gap: 0.4rem; }
   #toasts { max-width: 60%; }
-  #dlg-port { width: 6.5rem; }
-  #dialog { width: 97%; }
-  .port-frame { width: 5rem; height: 5rem; }
+  #dialog { --portrait: calc(79 * var(--u)); }
+  #dlg-box { flex-grow: 1; padding: .65rem .85rem 1rem; margin: 0 0 .35rem; }
+  #dlg-speaker { gap: .1rem .45rem; }
 }
 
 /* ---------- Установка приложения ---------- */

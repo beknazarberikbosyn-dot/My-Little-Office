@@ -1,6 +1,6 @@
 /* Офлайн-кэш: после первого запуска игра открывается без интернета.
    При обновлении игры меняйте VERSION — установленные копии подтянут новые файлы. */
-const VERSION = 'mlo-v4';
+const VERSION = 'mlo-v5';
 const FILES = [
   './',
   'index.html',
@@ -23,6 +23,7 @@ const FILES = [
   'js/prologue.js',
   'js/saves.js',
   'js/sim.js',
+  'js/portraits.js',
   'js/sprites.js',
   'js/ui.js',
   'js/util.js',

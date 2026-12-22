@@ -47,16 +47,14 @@
       <div id="modal" class="hidden"><div id="panel" class="wood"></div></div>
 
       <div id="dialog" class="hidden">
-        <div id="dlg-box" class="wood">
+        <canvas id="dlg-listener" width="96" height="112" aria-hidden="true"></canvas>
+        <div id="dlg-box">
+          <div id="dlg-speaker"><span id="dlg-name"></span><span id="dlg-title"></span></div>
           <div id="dlg-text"></div>
           <div id="dlg-opts"></div>
           <div id="dlg-next">▼</div>
         </div>
-        <div id="dlg-port" class="wood">
-          <div class="port-frame"><img id="dlg-img" alt=""></div>
-          <div id="dlg-name"></div>
-          <div id="dlg-title"></div>
-        </div>
+        <canvas id="dlg-img" width="96" height="112" aria-hidden="true"></canvas>
       </div>
 
       <div id="pause" class="hidden"><div class="wood">ПАУЗА
@@ -116,6 +114,7 @@
   <script src="js/audio.js"></script>
   <script src="js/data.js"></script>
   <script src="js/map.js"></script>
+  <script src="js/portraits.js"></script>
   <script src="js/sprites.js"></script>
   <script src="js/news.js"></script>
   <script src="js/market.js"></script>

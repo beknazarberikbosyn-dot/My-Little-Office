@@ -6,6 +6,16 @@ const Spr = (() => {
   const ctx = () => c;
   const R = (x, y, w, h, col) => { c.fillStyle = col; c.fillRect(Math.round(x), Math.round(y), w, h); };
 
+  // Ступенчатый градиент по рядам пикселей.
+  function ramp(x,y,w,h,a,b,step=1) {
+    const lo = parseInt(a.slice(1),16), hi = parseInt(b.slice(1),16);
+    for(let i=0;i<h;i+=step) {
+      const f=i/Math.max(1,h-step);
+      const ch=n=>Math.round(U.lerp(lo>>n&255, hi>>n&255, f));
+      R(x,y+i,w,Math.min(step,h-i),'rgb('+ch(16)+','+ch(8)+','+ch(0)+')');
+    }
+  }
+
   function bake(rows, pal) {
     const h = rows.length, w = rows[0].length;
     const cv = document.createElement('canvas');
@@ -63,6 +73,14 @@ const Spr = (() => {
     /* торс */
     R(x - 5, top, 10, 9, body);
     R(x + 3, top, 2, 9, bodyD);
+    R(x - 5, top, 3, 1, U.shade(body,39));
+    R(x - 5, top+1, 1, 6, U.shade(body,17));
+    R(x-3,top+6,5,1,'rgba(44,21,52,.15)');
+    R(x+4,top+2,1,7,'rgba(44,21,52,.25)');
+    if(L.jacket && dir==='down'){
+      R(x-3,top+1,1,3,U.shade(body,35));
+      R(x+2,top+1,1,3,U.shade(body,19));
+    }
     if (dir !== 'up') {
       if (L.jacket) R(x - 2, top, 4, 4, L.shirt);
       else R(x - 2, top, 4, 1, U.shade(L.shirt, 25));
@@ -148,6 +166,10 @@ const Spr = (() => {
     const H = hy + hdy;
     R(x - 4, H, 8, 8, skin);
     R(x - 4, H + 7, 8, 1, skinD);
+    R(x+3,H,1,7,skinD);
+    R(x-4,H+3,1,3,U.shade(skin,22));
+    R(x-3,H+5,2,1,'rgba(206,70,54,.23)');
+    R(x+2,H+5,1,1,'rgba(206,70,54,.23)');
 
     if (dir === 'up') {
       R(x - 4, H - 1, 8, 8, hair);
@@ -164,6 +186,8 @@ const Spr = (() => {
         R(x - 4, H - 1, 8, 3, hair);
         R(x - 5, H, 1, 4, hair); R(x + 4, H, 1, 4, hair);
         R(x - 2, H - 1, 3, 1, hairL);
+        R(x-4,H,2,1,hairL); R(x+1,H+1,3,1,hairD);
+        R(x-3,H+2,6,1,'rgba(83,32,48,.14)');
         if (st === 'long') { R(x - 5, H, 2, 10, hair); R(x + 3, H, 2, 10, hair); R(x - 5, H + 9, 2, 1, hairD); }
         if (st === 'bob') { R(x - 5, H, 2, 6, hair); R(x + 3, H, 2, 6, hair); }
         if (st === 'bun') { R(x - 2, H - 3, 4, 3, hair); R(x - 1, H - 3, 2, 1, hairL); }
@@ -205,6 +229,20 @@ const Spr = (() => {
           R(x - 1, H + 6, 2, 1, skinD);
         }
         if (o.flush) { R(x - 4, H + 4, 2, 2, 'rgba(230,60,40,0.45)'); R(x + 2, H + 4, 2, 2, 'rgba(230,60,40,0.45)'); }
+      }
+    }
+    if (c.getTransform().a >= 2) {
+      // Полупиксельные кромки на дисплеях, где помещаются два пикселя на клетку.
+      c.fillStyle = '#ffe9b75e';
+      c.fillRect(x-4,H-0.5,3,.5);
+      c.fillRect(x-5,top+.5,.5,6);
+      c.fillStyle = '#24133159';
+      c.fillRect(x+3.5,H+1,.5,6);
+      c.fillRect(x-3,H+7.5,7,.5);
+      c.fillRect(x+4.5,top,.5,7);
+      if(dir==='down' && !sleep && !L.glasses){
+        c.fillStyle='#fff4da';
+        c.fillRect(x-2,H+3,.5,.5); c.fillRect(x+1,H+3,.5,.5);
       }
     }
     if (o.tieOnHead) {
@@ -259,16 +297,16 @@ const Spr = (() => {
 
   /* ---------- Утка ---------- */
   const DUCK = bake([
-    '....YYY...',
-    '...YYwYY..',
+    '....wwY...',
+    '...YwYYY..',
     '...YYkYOO.',
-    '....YYYOO.',
+    '....Yyyoo.',
     'Y...YYY...',
-    'YY.YYYYYY.',
-    'YYYYYYwYYy',
-    '.YYYYYYYYy',
-    '..yyyyyyy.',
-  ], { Y: '#ffd23f', y: '#e3a515', w: '#fff3a8', k: '#1d1d1d', O: '#ff8a1c' });
+    'wY.YwwYYY.',
+    'YYwYYYwYYy',
+    '.yYyyyyYyo',
+    '..yoooooy.',
+  ], { Y: '#ffd23f', y: '#f0ab22', o: '#cb681e', w: '#fff3a8', k: '#1d1d1d', O: '#ff8a1c' });
   const DUCK_L = (() => {
     const cv = document.createElement('canvas'); cv.width = DUCK.width; cv.height = DUCK.height;
     const g = cv.getContext('2d'); g.translate(DUCK.width, 0); g.scale(-1, 1); g.drawImage(DUCK, 0, 0);
@@ -293,7 +331,7 @@ const Spr = (() => {
   /* ---------- Иконки (для HUD и меток над головами) ---------- */
   const PAL = {
     '#': '#3b2414', W: '#fbf3e0', w: '#e0d2b0', b: '#8a7a66', G: '#3fa34d', g: '#5dff7a', R: '#d23c3c', r: '#9e2626',
-    B: '#3b6ea8', K: '#1c1c1c', Y: '#ffd23f', y: '#e3a515', O: '#ff8a1c', C: '#d8d0bc', c: '#a89f88',
+    B: '#3b6ea8', K: '#1c1c1c', Y: '#ffd23f', y: '#f0ab22', o: '#cb681e', O: '#ff8a1c', C: '#d8d0bc', c: '#a89f88',
     S: '#f1c9a5', H: '#4a2f1c', T: '#5a7fb8', t: '#3d5f91', P: '#e86a9a', N: '#2b3a55', L: '#9fd3ff',
   };
   const ICONS = {
@@ -456,27 +494,19 @@ const Spr = (() => {
     return iconCache[key];
   }
 
-  /* Портрет: человек крупным планом на отдельном canvas */
   function portrait(L, o = {}) {
     const cv = document.createElement('canvas');
-    cv.width = 16; cv.height = 16;
-    const g = cv.getContext('2d');
-    const prev = c;
-    use(g);
-    person(8, 29, L, Object.assign({ noLegs: true }, o));
-    use(prev);
+    cv.width = 96; cv.height = 112;
+    Portraits.draw(cv, L, o.mood);
     return cv;
   }
 
-  function portraitURL(L, o, scale = 6) {
-    const p = portrait(L, o);
+  function portraitURL(L, o) {
     const cv = document.createElement('canvas');
-    cv.width = p.width * scale; cv.height = p.height * scale;
-    const g = cv.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.drawImage(p, 0, 0, cv.width, cv.height);
+    cv.width = cv.height = 96;
+    cv.getContext('2d').drawImage(portrait(L,o),0,-4);
     return cv.toDataURL();
   }
 
-  return { use, ctx, R, bake, person, cat, duck, iconURL, mark, markURL, portrait, portraitURL, DUCK };
+  return { use, ctx, R, ramp, bake, person, cat, duck, iconURL, mark, markURL, portrait, portraitURL, DUCK };
 })();

@@ -2,6 +2,7 @@
 /* Совет директоров в конце рабочего дня */
 const Board = (() => {
   const $ = id => document.getElementById(id);
+  let speakingMood = 'normal';
   let t = 0, rep = null, sc = null, verdict = null, speaking = -1, moodAll = 'normal', applied = false, why = '';
   const WD_NOM = ['понедельник', 'вторник', 'среда', 'четверг', 'пятница'];
   const WD_GEN = ['понедельника', 'вторника', 'среды', 'четверга', 'пятницы'];
@@ -156,7 +157,14 @@ const Board = (() => {
       const [di, text] = seq[i++];
       speaking = di;
       const d = DIRS[di];
-      UI.dialog({ speaker: { name: d.name, title: d.title, look: d.look }, text, kind: 'board', onDone: next });
+      speakingMood = {
+        chair: 'think',
+        cfo: rep.profit < 0 ? 'mad' : rep.profit >= 5000 ? 'happy' : 'think',
+        prod: rep.ducks >= rep.plan ? 'happy' : 'stress',
+        sec: rep.leaks ? 'mad' : rep.spiesCaught ? 'happy' : 'think',
+        hr: rep.innocentFired || rep.chaosAvg > 45 ? 'stress' : 'happy',
+      }[d.key];
+      UI.dialog({ speaker: { name: d.name, title: d.title, look: d.look, mood: speakingMood }, text, kind: 'board', onDone: next });
     };
     next();
   }
@@ -164,6 +172,7 @@ const Board = (() => {
   function final(L) {
     speaking = 2;
     moodAll = verdict === 'promo' ? 'happy' : verdict === 'stay' ? 'normal' : verdict === 'fine' ? 'stress' : 'mad';
+    speakingMood = moodAll;
     const chair = DIRS[2];
     UI.dialog({
       speaker: { name: chair.name, title: chair.title, look: chair.look, mood: moodAll },
@@ -240,8 +249,9 @@ const Board = (() => {
     R(-48, -32, 480, 3, '#1a100a');
     /* окно на закат */
     R(130, 8, 124, 72, '#1a100a');
-    const bands = ['#f6c48a', '#f2a878', '#e08a6a', '#b06a7a', '#7a4a7a'];
-    bands.forEach((c, i) => R(132, 10 + i * 14, 120, 14, c));
+    Spr.ramp(132,10,120,36,'#573e78','#df7272',2);
+    Spr.ramp(132,46,120,34,'#df7272','#ffd081',2);
+    R(143,31,25,2,'#ffc494'); R(147,29,9,2,'#ffc494'); R(207,25,31,1,'#d996a8');
     R(170, 52, 20, 20, '#ffd27a'); R(166, 56, 28, 12, '#ffd27a');
     [[132, 50, 12], [146, 40, 10], [158, 56, 14], [176, 44, 8], [186, 34, 12], [200, 48, 10], [212, 38, 14], [228, 52, 10], [240, 44, 12]].forEach(([x, y, w], i) => {
       R(x, y, w, 80 - y, '#2a1c2a');
@@ -268,14 +278,14 @@ const Board = (() => {
       R(x - 10, 90, 20, 30, '#3a1a10'); R(x - 9, 91, 18, 3, '#5a2a18');
       const look = d.look || Content.SP.founder.look;
       const talking = speaking === i;
-      const mood = moodAll !== 'normal' ? moodAll : (talking ? 'normal' : 'normal');
-      Spr.person(x, 136 - (talking && Math.floor(t * 6) % 2 ? 1 : 0), look, { mood: talking && Math.floor(t * 5) % 2 ? 'happy' : mood, frame: Math.floor(t * 4) });
+      const mood = talking ? speakingMood : moodAll;
+      Spr.person(x, 136 - (talking && Math.floor(t * 6) % 2 ? 1 : 0), look, { mood, frame: Math.floor(t * 4) });
       if (talking) { R(x - 1, 96, 3, 1, '#ffd23f'); R(x, 97, 1, 1, '#ffd23f'); }
     });
     /* стол */
     R(44, 128, 296, 2, '#8a4a26');
-    R(40, 130, 304, 22, '#6e3a1e'); R(40, 130, 304, 1, '#9a5a30'); R(60, 133, 264, 1, 'rgba(255,255,255,0.12)');
-    R(40, 152, 304, 12, '#4a2414'); R(40, 152, 304, 1, '#d4a24c');
+    Spr.ramp(40,130,304,22,'#985233','#50232a'); R(40, 130, 304, 1, '#9a5a30'); R(60, 133, 264, 1, 'rgba(255,255,255,0.12)');
+    Spr.ramp(40,152,304,12,'#64301d','#321629'); R(40, 152, 304, 1, '#d4a24c');
     R(46, 164, 6, 20, '#3a1a10'); R(332, 164, 6, 20, '#3a1a10');
     xs.forEach((x, i) => {
       R(x - 10, 142, 20, 6, '#d4a24c'); R(x - 9, 143, 18, 4, '#e8c06a');

@@ -101,13 +101,33 @@ const World = (() => {
       R(x, y, w, h, '#3a3e46');
       for (let yy = y; yy < y + h; yy += 12) for (let xx = x; xx < x + w; xx += 12) { R(xx, yy, 12, 1, '#43474f'); R(xx, yy, 1, 12, '#43474f'); }
     }
+    // Фактуру запекаем при построении карты. Шум не меняется от кадра к кадру.
+    const grain = kind==='wood'||kind==='parquet';
+    const gleam = kind==='marble'||kind==='check'||kind==='white';
+    for(let j=0;j<h;j++){
+      const edge=Math.max(0,1-j/12);
+      if(edge) R(x,y+j,w,1,'rgba(30,18,47,'+(.37*edge*edge)+')');
+      for(let i=0;i<w;i++){
+        const n=(Math.imul(x+i+371,y+j+193)*2654435761)>>>0;
+        if(n%23===0) R(x+i,y+j,grain?2+n%6:1,1,n&1?'#fff0ba1a':'#2716281a');
+      }
+      if(gleam) for(let i=0;i<w+32;i+=36) {
+        R(x+i-Math.floor(j*.46),y+j,8,1,'#fff9df26');
+        R(x+i+10-Math.floor(j*.46),y+j,2,1,'#fff9df31');
+      }
+    }
+    for(let i=0;i<5;i++){
+      R(x+i,y,1,h,'rgba(36,15,48,'+(.18-i*.035)+')');
+      R(x+w-1-i,y,1,h,'rgba(36,15,48,'+(.26-i*.05)+')');
+    }
     ctx.restore();
   }
 
   /* ---------- Стены ---------- */
   function face(x, y, w, h, col, trim) {
-    R(x, y, w, h, col);
-    R(x, y, w, 1, U.shade(col, 22));
+    Spr.ramp(x,y,w,h,U.shade(col,19),mix(col,'#443050',.24));
+    R(x, y, w, 1, U.shade(col, 30));
+    for(let i=5;i<w-1;i+=18) R(x+i,y+1,1,h-3,'#fff6ce21');
     if (trim) { R(x, y + Math.floor(h * 0.55), w, 1, U.shade(col, -30)); R(x, y + Math.floor(h * 0.55) + 1, w, 1, U.shade(col, 12)); }
     R(x, y + h - 2, w, 2, U.shade(col, -48));
   }
@@ -135,9 +155,13 @@ const World = (() => {
   }
   function plant(x, y, big) {
     const h = big ? 18 : 12;
+    R(x-2,y,16,2,'#24152844');
     R(x, y - 8, 10, 8, '#b5652f'); R(x, y - 8, 10, 1, '#d07a40'); R(x + 1, y - 1, 8, 1, '#7a4520');
     [[-2, -h], [4, -h - 3], [1, -h + 5], [6, -h + 4], [-1, -h + 9], [5, -h + 9]].forEach(([dx, dy], i) => {
-      R(x + dx, y + dy, 6, 6, i % 2 ? '#3f8f3a' : '#4a9e42'); R(x + dx + 1, y + dy, 3, 2, '#6cc45c');
+      const u=x+dx,v=y+dy;
+      R(u,v+2,6,4,'#205247'); R(u+1,v+6,4,1,'#203f3b');
+      R(u+1,v,4,5,i%2?'#439443':'#58ac51'); R(u,v+1,3,3,'#63b54b');
+      R(u+1,v,3,1,'#a4d558'); R(u+2,v+2,1,2,'#d6e679'); R(u+3,v+4,1,2,'#2f753f');
     });
   }
   function chair(x, y, col) {
@@ -313,6 +337,32 @@ const World = (() => {
     for (let x = 130; x < 412; x += 24) R(x, 262, 2, 8, '#2a2a30');
     R(444, 244, 14, 18, '#4a4e58'); R(445, 245, 12, 6, '#1a1e24'); R(447, 253, 2, 2, '#e04040'); R(451, 253, 2, 2, '#5dff7a'); R(455, 253, 2, 2, '#ffd23f');
     txtC('ЦЕХ', 451, 267, '#8a8e98', SIGN);
+    // Тонкие швы и блики на предметах статичного слоя, один раз при сборке.
+    if (DS > 1) {
+      const pixels = g.getImageData(0,0,cv.width,cv.height);
+      const data = pixels.data, stride = cv.width*4;
+      const edge = Math.floor(DS/2);
+      for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){
+        const pos=(y*stride+x*4)*DS;
+        const top=data[pos+1]-data[pos+1-stride*DS];
+        const left=data[pos+1]-data[pos+1-4*DS];
+        if(Math.abs(top)<26 && Math.abs(left)<26) continue;
+        for(let j=0;j<DS;j++)for(let i=0;i<DS;i++){
+          const d=(j<edge?top:0)+(i<edge?left:0);
+          if(!d)continue;
+          const k=pos+j*stride+i*4, n=U.clamp(d*.24,-23,23);
+          data[k]+=n; data[k+1]+=n; data[k+2]+=n*.82;
+        }
+      }
+      g.putImageData(pixels,0,0);
+    }
+    // Две рамы отбрасывают полосы солнечного света на пол.
+    for(const [x,w] of [[10,30],[256,40]]) for(let j=0;j<49;j++){
+      const u=x+Math.floor(j*.28), v=22+j;
+      if(j===23||j===24)continue;
+      g.fillStyle='rgba(255,235,164,'+(.27*(1-j/54))+')';
+      g.fillRect(u,v,w/2-1,1); g.fillRect(u+w/2+1,v,w/2-1,1);
+    }
     return cv;
   }
 
@@ -390,12 +440,19 @@ const World = (() => {
   function monitor(x, y, mode, seed) {
     R(x, y, 16, 14, '#d8d0bc'); R(x, y, 16, 1, '#ece6d6'); R(x + 14, y, 2, 14, '#b3aa93');
     R(x + 4, y + 14, 8, 3, '#b3aa93');
+    R(x,y+13,14,1,'#897267'); R(x+15,y+1,1,13,'#78675f');
+    R(x+1,y+1,13,11,'#746961');
     drawScreen(x + 2, y + 2, mode, seed);
+    R(x+2,y+2,11,1,'#d7f6ff36'); R(x+12,y+12,1,1,mode==='off'?'#8b352a':'#38a55b');
+    R(x+4,y+16,8,1,'#786354');
   }
   function deskBody(x, y, w, top, front) {
     R(x + 1, y + 22, w, 2, 'rgba(0,0,0,0.22)');
-    R(x, y, w, 12, top); R(x, y, w, 1, U.shade(top, 22)); R(x, y + 11, w, 1, U.shade(top, -22));
-    R(x, y + 12, w, 10, front); R(x, y + 12, w, 1, U.shade(front, 18));
+    Spr.ramp(x,y,w,12,U.shade(top,18),U.shade(top,-15)); R(x, y, w, 1, U.shade(top, 22)); R(x, y + 11, w, 1, U.shade(top, -22));
+    for(let i=3;i<w-6;i+=11)R(x+i,y+3+i%6,6,1,'#67353736');
+    Spr.ramp(x,y+12,w,10,front,mix(front,'#301932',.48));
+    R(x+1,y+13,1,8,'#faca7c61'); R(x+w-2,y+13,2,9,'#351a2855');
+    R(x+3,y+23,w,2,'#2015313b'); R(x, y + 12, w, 1, U.shade(front, 18));
   }
   function drawDesk(i) {
     const d = DESKS[i], x = d.x, y = d.y;
@@ -421,9 +478,9 @@ const World = (() => {
   function drawPlayerDesk() {
     const { x, y, w } = BOSS;
     R(x + 2, y + 24, w - 4, 3, 'rgba(0,0,0,0.25)');
-    R(x, y, w, 14, '#8a3f2a'); R(x, y, w, 1, '#a85a40'); R(x, y + 13, w, 1, '#6e3020');
+    Spr.ramp(x,y,w,14,'#a05332','#763327'); R(x, y, w, 1, '#a85a40'); R(x, y + 13, w, 1, '#6e3020');
     R(x + 22, y + 3, 40, 9, '#2f5a3a'); R(x + 22, y + 3, 40, 1, '#3f7a4a');
-    R(x, y + 14, w, 10, '#5e2a1c'); R(x, y + 14, w, 1, '#d4a24c');
+    Spr.ramp(x,y+14,w,10,'#78391e','#411b22'); R(x, y + 14, w, 1, '#d4a24c');
     R(x + 4, y + 16, 18, 6, '#4e2216'); R(x + 12, y + 18, 3, 1, '#d4a24c');
     R(x + 62, y + 16, 18, 6, '#4e2216'); R(x + 70, y + 18, 3, 1, '#d4a24c');
     R(x + 29, y + 15, 26, 8, '#a8832e'); R(x + 30, y + 16, 24, 6, '#d4a24c');
@@ -500,7 +557,7 @@ const World = (() => {
   /* ---------- Динамика стен ---------- */
   function windowPane(x, y, w, h) {
     const sk = sky(G.time);
-    R(x, y, w, h, sk);
+    Spr.ramp(x,y,w,h,sk,mix(sk,'#ffe3b8',.6));
     const bc = mix(sk, '#203048', 0.55), lit = G.time > U.T(16, 40);
     for (let bx = x, i = 0; bx < x + w; i++) {
       const bw = 5 + ((i * 7) % 5), bh = 5 + ((i * 11) % Math.max(2, h - 4));
@@ -515,11 +572,14 @@ const World = (() => {
   }
   function drawExterior() {
     const sk = sky(G.time);
-    R(404, 0, 72, 84, sk);
+    Spr.ramp(404,0,72,56,mix(sk,'#514482',.33),mix(sk,'#ffe1b4',.67),2);
+    R(410,9,19,2,'#fff9e1a3'); R(415,7,8,2,'#fff9e1a3');
+    R(451,14,16,1,'#fff9e18c');
     const bc = mix(sk, '#203048', 0.5);
     [[404, 28, 12], [417, 18, 10], [428, 34, 14], [443, 12, 12], [456, 26, 10], [467, 20, 9]].forEach(([x, y, w], i) => {
       R(x, y, w, 60 - y, bc);
-      for (let wy = y + 3; wy < 56; wy += 4) for (let wx = x + 2; wx < x + w - 1; wx += 3) if ((wx + wy + i) % 3 === 0) R(wx, wy, 1, 2, G.time > U.T(16, 40) ? '#ffd86a' : mix(bc, '#fff', 0.2));
+      R(x,y,w,1,'#fff3c688'); R(x+w-3,y+1,3,55-y,'#30244255');
+      for (let wy = y + 3; wy < 56; wy += 4) for (let wx = x + 2; wx < x + w - 1; wx += 3) if ((wx + wy + i) % 3 === 0) R(wx, wy, 1, 2, G.time > U.T(16, 40) ? '#ffd86a' : mix(bc, '#ffffff', 0.2));
     });
     R(404, 56, 72, 16, '#4a4a52'); for (let x = 408; x < 476; x += 14) R(x, 63, 7, 1, '#d8d8d0');
     R(404, 72, 72, 12, '#b8b0a4'); R(404, 72, 72, 1, '#d8d0c4');
@@ -551,7 +611,9 @@ const World = (() => {
     elevOpen = U.lerp(elevOpen, elevT > 0 ? 1 : 0, 0.15);
     R(354, 3, 32, 20, '#2a2a30');
     const dw = Math.round(16 * (1 - elevOpen));
-    R(354, 3, dw, 20, '#b8bec8'); R(386 - dw, 3, dw, 20, '#b8bec8');
+    Spr.ramp(354,3,dw,20,'#e2e6ed','#858698');
+    Spr.ramp(386-dw,3,dw,20,'#d5dce7','#73798e');
+    if(dw>5){R(357,3,2,19,'#ffffff48');R(381,3,1,19,'#ffffff64');}
     if (dw > 1) { R(354 + dw - 1, 3, 1, 20, '#8a909a'); R(386 - dw, 3, 1, 20, '#8a909a'); }
     R(366, 1, 8, 1, elevT > 0 ? '#ffb43a' : '#553');
     /* табло котировок на стене коридора */
@@ -590,13 +652,15 @@ const World = (() => {
   /* ---------- Цех ---------- */
   function drawConveyor() {
     const run = G.producing && G.phase === 'day';
-    R(120, 252, 292, 6, '#3a3a3a');
+    R(120,259,292,4,'#14112575');
+    Spr.ramp(120,252,292,6,'#63647a','#242435');
     const off = Math.floor(belt.pos % 8);
     for (let x = 412 - off; x > 120; x -= 8) R(x - 3, 253, 3, 4, '#4a4a4a');
-    R(120, 252, 292, 1, '#555'); R(120, 258, 292, 2, '#2a2a2a');
+    for(let x=123;x<410;x+=12){R(x,255,4,4,'#20212e');R(x+1,255,2,2,'#aaaeba');}
+    R(120, 252, 292, 1, '#838298'); R(120, 258, 292, 2, '#2a2a2a');
     for (const d of belt.ducks) Spr.duck(d.x, 243, true);
     /* пресс */
-    R(412, 238, 30, 24, '#6b7380'); R(412, 238, 30, 2, '#8a929e'); R(414, 242, 26, 3, '#ffd23f');
+    Spr.ramp(412,238,30,24,'#929db1','#434356'); R(414,246,2,15,'#bcc6ce'); R(438,246,3,16,'#302e42'); R(412, 238, 30, 2, '#8a929e'); R(414, 242, 26, 3, '#ffd23f');
     for (let k = 0; k < 6; k++) R(415 + k * 4, 242, 2, 3, '#222');
     const pst = run ? Math.abs(Math.sin(t * 6)) * 4 : 0;
     R(422, 246, 6, 2 + Math.round(pst), '#c0c6d0');

@@ -120,7 +120,7 @@ const Prologue = (() => {
     R(0, TOP, W, BOT - TOP, '#25180f');
     for (let i = 0; i < 160; i++) R(rnd(i) * W | 0, TOP + (rnd(i + 400) * 186 | 0), 4 + (rnd(i + 800) * 16 | 0), 2 + (rnd(i + 1200) * 3 | 0), ['#33231a', '#1e130c', '#2c1d14'][i % 3]);
     /* выход из пещеры: ночь */
-    R(0, 44, 46, 120, '#0e1630');
+    Spr.ramp(0,44,46,120,'#0e1630','#465178',3);
     for (let i = 0; i < 18; i++) if ((Math.floor(t * 2 + i) % 7) !== 0) R(rnd(i + 30) * 36 | 0, 48 + (rnd(i + 60) * 90 | 0), 1, 1, '#cfe0ff');
     R(12, 60, 8, 8, '#f4f0d8'); R(15, 59, 7, 8, '#0e1630');
     R(0, 140, 46, 24, '#1a2a2a'); for (let x = 0; x < 46; x += 6) R(x, 134 + (rnd(x) * 8 | 0), 4, 10, '#13201f');
@@ -183,7 +183,7 @@ const Prologue = (() => {
     /* проёмы между колоннами: небо, холмы, кипарисы, акведук */
     for (let i = 0; i < COLS.length - 1; i++) {
       const gx = COLS[i] + 16, gw = COLS[i + 1] - gx;
-      R(gx, 56, gw, 94, '#9fd0ee'); R(gx, 104, gw, 46, '#b8dcf0');
+      Spr.ramp(gx,56,gw,94,'#70b3de','#faecd6',4);
       const cl = ((i * 37 + t * 4) % (gw + 30)) - 20;
       R(gx + cl, 70 + (i % 3) * 8, 18, 4, '#ffffff'); R(gx + cl + 4, 67 + (i % 3) * 8, 9, 3, '#ffffff');
       R(gx, 132, gw, 18, '#9ab870'); R(gx, 128 + (i % 2) * 3, gw, 4, '#a8c47c');
@@ -275,7 +275,7 @@ const Prologue = (() => {
   }
   function crenel(x, y, w) { for (let xx = x; xx < x + w; xx += 8) stones(xx, y - 6, 5, 6); }
   function castle(p) {
-    ['#7cc4ec', '#8ccdf0', '#9fd6f2', '#b4e0f4', '#c8e8f4'].forEach((c, i) => R(0, TOP + i * 20, W, 20, c));
+    Spr.ramp(0,TOP,W,100,'#5a9cda','#c8e8f4',3);
     R(0, TOP + 100, W, 100, '#c8e8f4');
     R(48, 38, 24, 12, '#fff2a0'); R(52, 34, 16, 20, '#fff2a0'); R(56, 30, 8, 28, '#fff6c0');
     for (let i = 0; i < 5; i++) cloud(((i * 130 + t * 5) % (W + 80)) - 60, 34 + (i % 3) * 16);
@@ -365,7 +365,7 @@ const Prologue = (() => {
     R(tx - 74 + Math.cos(ang) * 4, 182 + Math.sin(ang) * 4, 38, 2, '#c8c8d0');
   }
   function rail(p) {
-    ['#f4c27a', '#f6cf8e', '#f8dba2', '#fae4b4', '#fbeac2'].forEach((c, i) => R(0, TOP + i * 22, W, 22, c));
+    Spr.ramp(0,TOP,W,110,'#b26d82','#fbeac2',3);
     R(0, TOP + 110, W, 60, '#fbeac2');
     R(384, 96, 32, 20, '#ffe08a'); R(388, 92, 24, 28, '#ffe08a'); R(392, 90, 16, 32, '#fff0b0');
     for (let x = 0; x < W; x += 4) { const h = 30 + Math.abs(Math.sin(x * 0.013)) * 30 + Math.sin(x * 0.07) * 4; R(x, 168 - h, 4, h, '#c49a86'); }

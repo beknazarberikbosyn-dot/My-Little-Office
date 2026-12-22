@@ -4,7 +4,7 @@ const UI = (() => {
   const $ = id => document.getElementById(id);
   let cur = null, curArg = null, refreshT = 0, cashShown = 0;
   let held = null, stamping = false, docSel = 0, lastInboxLen = -1, lastNewsLen = -1, docTab = 'docs', newsMark = 0;
-  const portraitCache = new Map();
+  const portraitCache = new WeakMap();
   let duckURL = '';
 
   const HOTBAR = [
@@ -20,7 +20,7 @@ const UI = (() => {
     let m = portraitCache.get(look);
     if (!m) { m = {}; portraitCache.set(look, m); }
     const k = mood || 'normal';
-    if (!m[k]) m[k] = Spr.portraitURL(look, { mood: k }, 6);
+    if (!m[k]) m[k] = Spr.portraitURL(look, { mood: k });
     return m[k];
   }
   const empMood = e => (e.gone ? 'normal' : ['normal', 'stress', 'mad', 'crazy'][Sim.stage(e)]);
@@ -668,15 +668,63 @@ const UI = (() => {
     const sp = o.speaker || { name: '', title: '' };
     $('dlg-name').textContent = sp.name || '';
     $('dlg-title').textContent = sp.title || '';
-    $('dlg-img').src = sp.look ? portrait(sp.look, sp.mood) : duckURL;
+    D.speaker = sp;
+    D.reaction = o.reaction;
+    D.silent = !!o.silent;
+    $('dialog').classList.toggle('conversation', G.dialogKind === 'talk');
     $('dialog').classList.remove('hidden');
     $('dialog').classList.toggle('board', G.dialogKind === 'board');
     startPage();
     tooltip(null);
   }
+  // Решение игрока важнее ключевых слов. Для длинных разговоров тон задаётся по страницам.
+  function expression(text) {
+    if (D.reaction) return D.reaction;
+    if (D.speaker === Content.SP.mom) return /совещании|ой, всё|устал/i.test(text) ? 'stress' : 'happy';
+    if (D.speaker === Content.SP.goose && !/возмути|записываете/i.test(text)) return 'sly';
+    if (D.speaker === Content.SP.foreman) return /чиню/i.test(text) ? 'happy' : 'stress';
+    if (D.speaker === Content.SP.agency) return /денег|деньгами/i.test(text) ? 'stress' : 'happy';
+    if (D.speaker === Content.SP.press) return /уклонился|интересно/i.test(text) ? 'sly' : 'think';
+    if (G.dialogKind === 'board') return D.speaker.mood || 'normal';
+    if (/уволен|пожалеете|возмути|нехорошо|злость|вопли|недоволен|никогда!/i.test(text)) return 'mad';
+    if (/ААА|ВСЕ|ГОРН|ПРОДА|АУУУ|ЯХТУ|ЦИФРЫ/.test(text)) return 'crazy';
+    if (/спасибо|спасли|поздравля|отлично|ура!|прекрасн|сил[аы]ми|чудесно|лучше|полегча|ценю честность/i.test(text)) return 'happy';
+    if (/устал|аврал|нерв|провал|уволит|раскалыва|не хватает|сломал|штраф|обид|срыв|скандал|проверка|ребён|перерабатыва/i.test(text)) return 'stress';
+    if (/конверт|подделк|только между|тише|чертеж|шпион|тайн|дискеты|по вашему заданию/i.test(text)) return 'sly';
+    if (D.speaker.mood && D.speaker.mood !== 'normal') return D.speaker.mood;
+    return /[?]|план|совет|отчёт|сводка/i.test(text) ? 'think' : 'normal';
+  }
+  function act(dt) {
+    D.elapsed += dt;
+    const moving = !D.reduced;
+    const talking = moving && !D.silent && D.shown < D.full.length;
+    const mouth = talking && !/[,.!?…]/.test(D.full[Math.floor(D.shown)]) ?
+      [1,2,1,0,2,1,0][Math.floor(D.elapsed*12)%7] : 0;
+    const blink = moving && (D.elapsed + .9)%3.4 < .12;
+    const frame = mouth + (blink ? 3 : 0);
+    if (D.frame !== frame) {
+      Portraits.draw($('dlg-img'), D.speaker.look || PLAYER_LOOK, D.mood, mouth, blink, G.dialogKind === 'call');
+      D.frame = frame;
+    }
+    if (G.dialogKind === 'talk') {
+      const listen = moving && (D.elapsed + 1.7)%3 < .13;
+      const mood = D.silent ? 'think' : D.mood === 'happy' ? 'happy' :
+        ['mad','crazy'].includes(D.mood) ? 'stress' : D.mood === 'sly' ? 'think' : 'normal';
+      if (D.listen !== listen) {
+        Portraits.draw($('dlg-listener'), PLAYER_LOOK, mood, 0, listen);
+        D.listen = listen;
+      }
+    }
+  }
   function startPage() {
     D.full = D.pages[D.page];
     D.shown = 0;
+    D.reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    D.elapsed = 0;
+    D.frame = D.listen = null;
+    D.mood = expression(D.full);
+    $('dlg-box').scrollTop = 0;
+    act(0);
     $('dlg-text').textContent = '';
     $('dlg-opts').innerHTML = '';
     $('dlg-next').classList.remove('show');
@@ -720,38 +768,41 @@ const UI = (() => {
   /* ---------- Разговор с сотрудником ---------- */
   const speakerOf = e => ({ name: `${e.name} ${e.surname}`, title: e.role, look: e.look, mood: e.bonus && Sim.stage(e) < 2 ? 'happy' : empMood(e) });
 
-  function openTalk(e, text) {
+  function openTalk(e, text, reaction) {
     if (e.state !== 'visit') return;
     e.pendingTalk = false;
     if (e.visitReason && !text) { openReason(e); return; }
     const st = Sim.stage(e);
     const opts = [];
     if (!e.asked) opts.push({ label: 'Как продвигается работа?', fn: () => openTalk(e, Sim.askWork(e)) });
-    if (!e.searched) opts.push({ label: 'Проверить портфель и телефон', fn: () => openTalk(e, Sim.search(e)) });
-    if (!e.soul) opts.push({ label: 'Поговорить по душам (+рассудок)', fn: () => openTalk(e, Sim.soul(e)) });
+    if (!e.searched) opts.push({ label: 'Проверить портфель и телефон', fn: () => openTalk(e, Sim.search(e), e.doubleAgent ? 'sly' : e.trait === 'spy' ? 'stress' : 'mad') });
+    if (!e.soul) opts.push({ label: 'Поговорить по душам (+рассудок)', fn: () => openTalk(e, Sim.soul(e), 'happy') });
     opts.push({ label: 'Принять решение →', fn: () => decide(e) });
-    dialog({ speaker: speakerOf(e), text: U.fill(text || lineFor(e,'greet'+st,Data.TALK.greet[st]), e), options: opts, kind: 'talk' });
+    dialog({ speaker: speakerOf(e), reaction, text: U.fill(text || lineFor(e,'greet'+st,Data.TALK.greet[st]), e), options: opts, kind: 'talk' });
   }
   function decide(e) {
     const opts = [
       { label: 'Вернуть к работе', fn: () => finish(e, 'back', null) },
-      { label: `Премия $200 (+35 рассудка)`, fn: () => finish(e, 'back', Sim.bonus(e)) },
-      { label: 'Штраф $100 из зарплаты', fn: () => finish(e, 'back', Sim.fine(e)) },
-      { label: 'Отправить домой отдохнуть', fn: () => finish(e, 'home', Sim.sendHome(e)) },
+      { label: `Премия $200 (+35 рассудка)`, fn: () => {
+        const paid = G.cash >= 200;
+        finish(e, 'back', Sim.bonus(e), paid ? 'happy' : 'stress');
+      } },
+      { label: 'Штраф $100 из зарплаты', fn: () => finish(e, 'back', Sim.fine(e), 'mad') },
+      { label: 'Отправить домой отдохнуть', fn: () => finish(e, 'home', Sim.sendHome(e), 'happy') },
     ];
     if (e.evidence && e.trait === 'spy' && !e.doubleAgent) {
-      opts.push({ label: 'Перевербовать в двойного агента', fn: () => { const r = Sim.turn(e); finish(e, e.fled ? 'leave' : 'back', r); } });
+      opts.push({ label: 'Перевербовать в двойного агента', fn: () => { const r = Sim.turn(e); finish(e, e.fled ? 'leave' : 'back', r, e.fled ? 'mad' : 'sly'); } });
     }
     opts.push({ label: 'УВОЛИТЬ', cls: 'danger', fn: () => confirmFire(e) });
     opts.push({ label: '← Назад', fn: () => openTalk(e, 'Что-то ещё, босс?') });
-    dialog({ speaker: speakerOf(e), text: U.fill('(Вы задумчиво смотрите на {name}. Что решим?)', e), options: opts, kind: 'talk' });
+    dialog({ speaker: speakerOf(e), silent: true, reaction: 'think', text: U.fill('({name} ждёт вашего решения.)', e), options: opts, kind: 'talk' });
   }
   function confirmFire(e) {
     dialog({
-      speaker: speakerOf(e),
-      text: U.fill('(Уволить {name}? Это навсегда. Если {он|она} не виноват{|а} — офис этого не забудет.)', e),
+      speaker: speakerOf(e), silent: true, reaction: 'stress',
+      text: U.fill('(Подтвердить увольнение? Если {name} не виноват{|а}, офис этого не забудет.)', e),
       options: [
-        { label: 'Да, уволить', cls: 'danger', fn: () => finish(e, 'fire', Sim.fire(e)) },
+        { label: 'Да, уволить', cls: 'danger', fn: () => finish(e, 'fire', Sim.fire(e), e.trait === 'spy' ? 'mad' : 'stress') },
         { label: 'Нет, подождите', fn: () => decide(e) },
       ],
       kind: 'talk',
@@ -760,15 +811,22 @@ const UI = (() => {
   function openReason(e) {
     const r = e.visitReason;
     dialog({
-      speaker: speakerOf(e), text: r.text, kind: 'talk',
+      speaker: speakerOf(e), text: r.text, reaction: r.reaction, kind: 'talk',
       options: r.options.map(o => ({
         label: o.label, cls: o.cls,
-        fn: () => { const res = o.fn(e) || {}; e.visitReason = null; Sfx.play('click'); finish(e, res.how || 'back', res.text); },
+        fn: () => {
+          const before = e.sanity;
+          const res = o.fn(e) || {};
+          e.visitReason = null;
+          Sfx.play('click');
+          const reaction = e.sanity > before ? 'happy' : e.sanity < before ? 'stress' : undefined;
+          finish(e, res.how || 'back', res.text, reaction);
+        },
       })).concat([{ label: 'Сначала другое… (расспросить)', fn: () => { e.visitReason = null; openTalk(e, 'Ну… давайте. Что вы хотели спросить?'); } }]),
     });
   }
-  function finish(e, how, reply) {
-    if (reply) dialog({ speaker: speakerOf(e), text: U.fill(reply, e), onDone: () => Sim.endVisit(e, how), kind: 'talk' });
+  function finish(e, how, reply, reaction) {
+    if (reply) dialog({ speaker: speakerOf(e), reaction, text: U.fill(reply, e), onDone: () => Sim.endVisit(e, how), kind: 'talk' });
     else Sim.endVisit(e, how);
   }
 
@@ -820,6 +878,7 @@ const UI = (() => {
     if (!D.open && !cur && G.phase === 'day' && G.visitor && G.visitor.state === 'visit' && G.visitor.pendingTalk) {
       openTalk(G.visitor);
     }
+    if (D.open) act(dt);
     if (D.open && D.shown < D.full.length) {
       D.shown = Math.min(D.full.length, D.shown + dt * 62);
       $('dlg-text').textContent = D.full.slice(0, Math.floor(D.shown));
