@@ -74,12 +74,13 @@ for (const e of G.emps) {
 }
 const before = G.cash;
 Market.buy('IBN',8000);
-assert.equal(Market.buy('IBN',5000),0);
+assert(Market.buy('IBN',5000) > 0);
+assert(G.market.t.IBN.cost > 12000);
 Market.sell('IBN');
 assert(G.cash < before);
 Market.buy('GOOS',8000);
 reload();
-assert(Market.remaining()<40 && Market.remaining()>=0);
+assert(G.market.t.GOOS.shares > 0);
 assert(Market.buyBonds(10000));
 assert(!Market.buyBonds(1000));
 Sim.newGame();

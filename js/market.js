@@ -99,19 +99,16 @@ const Market = (() => {
   }
   function drift(id, d) { const k = G.market.t[id]; if (k) k.boost = (k.boost || 0) + d; }
 
-  const remaining = () => Math.max(0, 12000 - (G.flags.stockSpent || 0));
-  const available = k => Math.max(0, Math.min(remaining(), 8000 - Math.max(k.cost,k.shares*k.price)));
   const fee = k => k.state === 'bankrupt' || k.state === 'burst' ? 0.025 : 0.008;
   const proceeds = k => k.shares * k.price * (1 - fee(k));
 
   function buy(id, dollars) {
     const k = G.market.t[id];
     if (!k || k.own) return 0;
-    const budget = Math.min(dollars, G.cash, available(k));
+    const budget = Math.min(dollars, G.cash);
     const n = Math.floor(budget / (k.price * (1 + fee(k))));
     if (n <= 0) return 0;
     const cost = n * k.price * (1 + fee(k));
-    G.flags.stockSpent = (G.flags.stockSpent || 0) + cost;
     Sim.money(-cost, 'invest');
     k.shares += n; k.cost += cost;
     G.flags['bought_' + id] = true;
@@ -162,5 +159,5 @@ const Market = (() => {
     ['bonds', 'penny', 'pennyWin', 'bondRate', 'bondsDone', 'pennyDone', 'pennyResult'].forEach(k => { if (o[k] !== undefined) G.market[k] = o[k]; });
   }
 
-  return { remaining, available, fee, proceeds, init, newDay, plan, tick, jump, drift, buy, sell, buyBonds, stocksValue, invested, value, happened, save, load };
+  return { fee, proceeds, init, newDay, plan, tick, jump, drift, buy, sell, buyBonds, stocksValue, invested, value, happened, save, load };
 })();
