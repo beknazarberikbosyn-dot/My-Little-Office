@@ -40,6 +40,15 @@ const Market = (() => {
       ev.push({ id: 'IBN', kind: up ? 'spike' : 'slump', start: U.randi(U.T(13, 20), U.T(16, 10)), len: 18, rate: up ? 0.006 : -0.006, warn: [up ? 'ibn_rumor_up' : 'ibn_rumor_down'], hit: up ? 'ibn_up' : 'ibn_down' });
     }
     if (day > 1 && U.chance(0.3)) ev.push({ id: 'GOOS', kind: 'slump', start: U.randi(U.T(13, 0), U.T(16, 30)), len: 16, rate: -0.009, warn: ['goos_rumor_down'], hit: 'goos_down' });
+    // Редакция иногда получает неверную наводку. Итоговая статья соответствует движению.
+    for (const event of ev) {
+      if (event.id === 'IBN' && U.chance(0.35)) {
+        event.warn = [event.kind === 'spike' ? 'ibn_rumor_down' : 'ibn_rumor_up'];
+      }
+      if (event.hit === 'utka_bounce' && U.chance(0.4)) {
+        Object.assign(event, {kind:'slump', rate:-0.013, hit:'utka_denial'});
+      }
+    }
     return ev;
   }
 
@@ -69,7 +78,7 @@ const Market = (() => {
     const M = G.market;
     for (const id in M.t) {
       const k = M.t[id];
-      let d = k.drift + k.vol * U.gauss();
+      let d = Math.min(k.drift, 0.00035) + k.vol * U.gauss();
       for (const ev of M.ev) {
         if (ev.id === id && ev.len && min >= ev.start && min < ev.start + ev.len) d = ev.rate + k.vol * 0.6 * U.gauss();
       }
@@ -90,12 +99,19 @@ const Market = (() => {
   }
   function drift(id, d) { const k = G.market.t[id]; if (k) k.boost = (k.boost || 0) + d; }
 
+  const remaining = () => Math.max(0, 12000 - (G.flags.stockSpent || 0));
+  const available = k => Math.max(0, Math.min(remaining(), 8000 - Math.max(k.cost,k.shares*k.price)));
+  const fee = k => k.state === 'bankrupt' || k.state === 'burst' ? 0.025 : 0.008;
+  const proceeds = k => k.shares * k.price * (1 - fee(k));
+
   function buy(id, dollars) {
     const k = G.market.t[id];
     if (!k || k.own) return 0;
-    const n = Math.floor(Math.min(dollars, G.cash) / k.price);
+    const budget = Math.min(dollars, G.cash, available(k));
+    const n = Math.floor(budget / (k.price * (1 + fee(k))));
     if (n <= 0) return 0;
-    const cost = n * k.price;
+    const cost = n * k.price * (1 + fee(k));
+    G.flags.stockSpent = (G.flags.stockSpent || 0) + cost;
     Sim.money(-cost, 'invest');
     k.shares += n; k.cost += cost;
     G.flags['bought_' + id] = true;
@@ -105,21 +121,21 @@ const Market = (() => {
     const k = G.market.t[id];
     if (!k || !k.shares) return 0;
     const n = frac >= 1 ? k.shares : Math.max(1, Math.floor(k.shares * frac));
-    const got = n * k.price;
+    const got = n * k.price * (1 - fee(k));
     k.cost -= k.cost * (n / k.shares);
     k.shares -= n;
     Sim.money(got, 'invest');
     return got;
   }
   function buyBonds(amount) {
-    if (G.cash < amount) return false;
+    if (amount <= 0 || G.market.bonds + amount > 10000 || G.cash < amount) return false;
     Sim.money(-amount, 'invest');
     G.market.bonds += amount;
     return true;
   }
   function stocksValue() {
     let v = 0;
-    for (const id in G.market.t) v += G.market.t[id].shares * G.market.t[id].price;
+    for (const id in G.market.t) v += proceeds(G.market.t[id]);
     return v;
   }
   function invested() {
@@ -146,5 +162,5 @@ const Market = (() => {
     ['bonds', 'penny', 'pennyWin', 'bondRate', 'bondsDone', 'pennyDone', 'pennyResult'].forEach(k => { if (o[k] !== undefined) G.market[k] = o[k]; });
   }
 
-  return { init, newDay, plan, tick, jump, drift, buy, sell, buyBonds, stocksValue, invested, value, happened, save, load };
+  return { remaining, available, fee, proceeds, init, newDay, plan, tick, jump, drift, buy, sell, buyBonds, stocksValue, invested, value, happened, save, load };
 })();

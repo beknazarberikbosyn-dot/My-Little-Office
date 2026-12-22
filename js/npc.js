@@ -294,6 +294,7 @@ const NPC = (() => {
     zina: { female: true, skin: '#eec39a', hair: '#9a5a8a', hairStyle: 'bun', shirt: '#c9b8e8', pants: '#3a3f4a', skirt: '#3a3f4a', glasses: true },
     mikh: { skin: '#d9a47a', hair: '#4a2f1c', hairStyle: 'bald', shirt: '#3a6ea5', pants: '#2a3550', cap: '#e8c33a', beard: false },
     valya: { female: true, skin: '#e8b88a', hair: '#7a7a7a', hairStyle: 'bob', shirt: '#9fd3d0', pants: '#3a5a5a', skirt: '#3a5a5a', apron: '#5a9a9a' },
+    collector: { skin: '#dab38b', hair: '#292737', hairStyle: 'bald', shirt: '#612339', pants: '#232333', glasses: true },
     courier: { skin: '#d9a47a', hair: '#2b1d14', hairStyle: 'short', shirt: '#8a5a2a', pants: '#4b3a2e', cap: '#8a5a2a' },
     pizza: { skin: '#f1c9a5', hair: '#a8432a', hairStyle: 'short', shirt: '#d23c3c', pants: '#2b2f3a', cap: '#d23c3c' },
     psy: { skin: '#eec39a', hair: '#8a6a4a', hairStyle: 'short', shirt: '#7a8a5a', pants: '#4b3a2e', glasses: true, beard: true },
@@ -301,6 +302,7 @@ const NPC = (() => {
   const INFO = {
     galya: ['Галя', 'Секретарь'], akhmet: ['Ахмет', 'Сисадмин'], zina: ['Зинаида Петровна', 'Главный бухгалтер'],
     mikh: ['Михалыч', 'Мастер цеха'], valya: ['Тётя Валя', 'Уборщица'],
+    collector: ['Семён Сроков', 'Коллектор Прудбанка'],
     courier: ['Курьер', '«Каучук-Трейд»'], pizza: ['Курьер', 'Пиццерия «Кря-Кря»'], psy: ['Доктор Утешев', 'Психолог'],
   };
   function mk(kind, x, y, extra) {
@@ -327,10 +329,11 @@ const NPC = (() => {
   function galyaTrip(g) {
     if (!transit.length) return;
     const docs = transit.splice(0, transit.length);
+    g.delivery = docs;
     g.home = false; g.carry = 'docs';
     run(g, [
       { go: P.tray },
-      { do: () => { docs.forEach(d => Sim.receiveDoc(d)); G.docsTransit = transit.length; g.carry = null; say(g, docs.length > 1 ? `Вам ${docs.length} документа!` : 'Вам документ!'); } },
+      { do: () => { g.delivery = null; docs.forEach(d => Sim.receiveDoc(d)); G.docsTransit = transit.length; g.carry = null; say(g, docs.length > 1 ? `Вам ${docs.length} документа!` : 'Вам документ!'); } },
       { secs: 0.6 },
       { go: P.galya },
     ], () => { g.home = true; g.dir = 'down'; if (transit.length) galyaTrip(g); });
@@ -365,6 +368,12 @@ const NPC = (() => {
       if (onGone) onGone();
     });
     return a;
+  }
+  function collector() {
+    guest('collector', [
+      { go: P.visitor }, { do: a => say(a, 'Проценты тоже хотят домой!', 3) },
+      { wait: 18, act: 'talk' },
+    ]);
   }
   function courier(kg) {
     G.flags.truckUntil = G.time + 30;
@@ -604,8 +613,8 @@ const NPC = (() => {
 
   return {
     init, minute, update, run, stop, errand, coolerChat, backToDesk, goOffice, leave, canCall, available, taskLabel,
-    selfVisit, deliverDoc, arriveNew, galyaCoffee, courier, pizza, psySession, meeting, clickCat, catNear, catHungry, addLitter, litterNear,
-    staff: () => staff, cat: () => cat, litter: () => litter, srvLog: () => srvLog, transit: () => transit,
+    selfVisit, deliverDoc, arriveNew, galyaCoffee, collector, courier, pizza, psySession, meeting, clickCat, catNear, catHungry, addLitter, litterNear,
+    staff: () => staff, cat: () => cat, litter: () => litter, srvLog: () => srvLog, transit: () => (galya()?.delivery || []).concat(transit),
     galya, akhmet, busy: () => busy,
   };
 })();

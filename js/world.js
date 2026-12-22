@@ -802,7 +802,7 @@ const World = (() => {
           if (t - lastShout > 0.9) { Sfx.play('shout'); lastShout = t; }
           e.bubbleCD = U.rand(3, 7) / (st - 1);
         } else if (st === 1 && U.chance(0.4)) { say(e, U.pick(Data.SHOUTS[1]), 1.6); e.bubbleCD = U.rand(8, 16); }
-        else if (e.state === 'seated' && U.chance(0.12) && G.time >= e.sleepUntil) { say(e, U.fill(U.pick(Data.SPEAK_WORK), e), 1.5); e.bubbleCD = U.rand(14, 26); }
+        else if (e.state === 'seated' && U.chance(0.12) && G.time >= e.sleepUntil) { say(e, lineFor(e,'desk',Data.SPEAK_WORK), 1.5); e.bubbleCD = U.rand(14, 26); }
         else e.bubbleCD = U.rand(6, 12);
       }
     }
@@ -939,13 +939,14 @@ const World = (() => {
   }
 
   function clickStaff(a) {
+    const line = lineFor(G.career,'staff_'+a.kind,Data.staffLines[a.kind]);
+    say(a,line,2);
     if (a.kind === 'galya') UI.openPanel('phone');
     else if (a.kind === 'akhmet') UI.openPanel('room', 'srv');
     else if (a.kind === 'zina') UI.openPanel('terminal', 'balance');
     else if (a.kind === 'mikh') UI.openPanel('room', 'store');
-    else if (a.kind === 'valya') { UI.say('Тётя Валя: «Ноги! Я только помыла!»'); say(a, 'Ноги!!!', 1.5); }
     else if (a.kind === 'psy') UI.openPanel('room', 'meet');
-    else UI.say(`${a.name}: «Я тут по делу, не отвлекайте».`);
+    else UI.say(`${a.name}: «${line}».`);
   }
 
   /* ---------- Реплики (DOM) ---------- */

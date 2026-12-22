@@ -309,7 +309,7 @@ const UI = (() => {
     const maxByRubber = (G.rubber + pending) / CFG.KG_PER_DUCK;
     const more = Math.min(pace * left, maxByRubber);
     const payroll = Sim.payrollNow();
-    const profit = G.cash + Market.value() - G.dayStart + more * G.price - payroll - CFG.OVERHEAD;
+    const profit = G.cash + Market.value() - Office.debt() - G.dayStart + more * G.price - payroll - CFG.OVERHEAD;
     return { pace: pace * 60, ducks: G.ducks + more, payroll, profit, rubberMin: pace > 0 ? G.rubber / (pace * CFG.KG_PER_DUCK) : Infinity };
   }
 
@@ -326,9 +326,16 @@ const UI = (() => {
       const f = forecast();
       const line = (k, v, cls) => `<div class="ln ${cls || ''}"><span>${k}</span><i></i><b>${v}</b></div>`;
       const other = (L.office || 0) + (L.staff || 0) + (L.charity || 0);
+      const rank = G.career.rank;
+      html += `<p class="crt-note"><b>${Sim.RANKS[rank]}</b> · ${rank ? 'Одно распоряжение за смену' : 'Первое повышение откроет перерыв для всего офиса'}
+        ${G.flags.order != null ? ' · ✓ ' + Office.orders[G.flags.order][0] : Office.orders.slice(0,rank).map(([label],i) => `<button class="tbtn" data-act="order" data-id="${i}">${label}</button>`).join(' ')}
+      </p>`;
+      if (Office.debt()) html += `<p class="crt-note">Прудбанк · до 14:00, день ${G.career.due} <button class="tbtn" data-act="repay">Вернуть $4 400</button></p>`;
       html += `<div class="crt-cols"><div>
         <h4>&gt; КАССА</h4>
         ${line('Наличные', U.money(G.cash))}
+        ${L.credit ? line('Кредит', U.money(L.credit,true)) : ''}
+        ${L.interest ? line('Проценты и пеня', U.money(L.interest), 'down') : ''}
         ${line('Выручка за день', U.money(L.sales || 0, true), 'up')}
         ${line('Сырьё', U.money(L.materials || 0))}
         ${line('Офис и персонал', U.money(other))}
@@ -353,16 +360,16 @@ const UI = (() => {
         ${line('Утечек к ГусьКорп', String(G.leaks), G.leaks ? 'down' : '')}
       </div></div>`;
     } else if (tab === 'market') {
-      html += `<p class="crt-note">Наличные: <b>${U.money(G.cash)}</b>. Курс меняется каждую игровую минуту. Читайте новости — они подсказывают, что будет.</p><table class="mkt">
+      html += `<p class="crt-note">Наличные: <b>${U.money(G.cash)}</b>. На покупки акций осталось <b>${U.money(Market.remaining())}</b> из $12 000 за день. До $8 000 на компанию, облигации до $10 000. Комиссия за каждую сделку указана под ценой. Портфель показан за вычетом комиссии за продажу. Слухи могут не подтвердиться.</p><table class="mkt">
         <tr><th>Бумага</th><th>Цена</th><th>За день</th><th>График</th><th>У вас</th><th></th></tr>`;
       for (const id in G.market.t) {
         const k = G.market.t[id];
         const ch = (k.price / k.open - 1) * 100;
-        const val = k.shares * k.price;
+        const val = Market.proceeds(k);
         const pl = val - k.cost;
         html += `<tr>
           <td><b>${id}</b><small>${U.esc(k.name)}</small></td>
-          <td>$${k.price.toFixed(2)}</td>
+          <td>$${k.price.toFixed(2)}${k.own ? '' : `<small>${Market.fee(k)*100}% · доступно ${U.money(Market.available(k))}</small>`}</td>
           <td class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '▲' : '▼'}${Math.abs(ch).toFixed(1)}%</td>
           <td><canvas class="spark" data-id="${id}" width="64" height="16"></canvas></td>
           <td>${k.shares ? `${k.shares} шт.<small class="${pl >= 0 ? 'up' : 'down'}">${U.money(val)} (${U.money(pl, true)})</small>` : '—'}</td>
@@ -429,7 +436,7 @@ const UI = (() => {
     return 'за рабочим столом';
   };
   const sanBar = s => `<div class="sbar"><i style="width:${Math.round(s)}%" class="${s > 70 ? 'g' : s > 40 ? 'y' : s > 15 ? 'o' : 'r'}"></i></div>`;
-  const suspTxt = e => (e.evidence ? 'ДОКАЗАНО' : e.suspicion >= 60 ? 'серьёзные' : e.suspicion >= 25 ? 'есть сомнения' : 'нет');
+  const suspTxt = e => e.doubleAgent ? "Наш агент" : (e.evidence ? 'ДОКАЗАНО' : e.suspicion >= 60 ? 'серьёзные' : e.suspicion >= 25 ? 'есть сомнения' : 'нет');
 
   const seniority = e => (e.hiredDay === G.day ? (e.hiredDay === 1 ? 'с первого дня' : 'новичок, первый день') : `в компании ${G.day - (e.hiredDay || 1) + 1} дн.`);
   function renderStaff() {
@@ -451,7 +458,7 @@ const UI = (() => {
         <img src="${portrait(e.look, empMood(e))}" alt="">
         <b>${U.esc(e.name)} ${U.esc(e.surname[0])}.</b><small>${U.esc(e.role)}</small>
         ${e.gone ? '' : sanBar(e.sanity)}
-        <span class="lbl">${e.gone ? STATUS(e) : Content.STAGE_TXT[st]}</span>
+        <span class="lbl">${e.gone ? STATUS(e) : e.doubleAgent ? 'Наш агент' : Content.STAGE_TXT[st]}</span>
         ${!e.gone && e.state !== 'seated' ? `<span class="where">${STATUS(e)}</span>` : ''}
         <span class="out">${Math.round(e.produced)} уток</span>
         ${e.clues.length ? `<span class="flag" title="Есть наблюдения">!</span>` : ''}
@@ -481,7 +488,8 @@ const UI = (() => {
       <div class="d-row"><span>Подозрения</span><div class="sbar susp"><i style="width:${e.evidence ? 100 : e.suspicion}%"></i></div><b>${suspTxt(e)}</b></div>
       <h4>Наблюдения</h4>
       ${e.clues.length ? `<ul class="clues">${e.clues.slice().reverse().map(c => `<li class="${c.day && c.day < G.day ? 'past' : ''}"><b>${c.day && c.day < G.day ? (c.day === G.day - 1 ? 'вчера' : `день ${c.day}`) : U.time(c.t)}</b> ${U.esc(U.fill(c.text, e))}${c.strong ? ' <em>!</em>' : ''}</li>`).join('')}</ul>` : '<p class="muted">Пока ничего подозрительного не замечено.</p>'}
-      ${e.doubleAgent ? '<p class="good">Двойной агент: сливает ГусьКорп фальшивки.</p>' : ''}
+      ${e.doubleAgent && !e.gone ? `<p class="good">Двойной агент · ${e.missionDay === G.day ? 'Отчёт выше. Задание на завтра' : 'Выход на связь в ' + U.time(G.sched.find(ev => ev.type === 'mission' && ev.uid === e.uid)?.t ?? U.T(10,30))}</p>
+        <div class="d-btns">${Sim.missions.map((label,i) => `<button class="btn" data-act="mission" data-id="${i}">${i === (e.taskId || 0) ? '✓ ' : ''}${label}</button>`).join('')}</div>` : ''}
       <div class="d-btns">
         ${G.emps.includes(e) && NPC.canCall(e) && G.visitor !== e ? `<button class="btn big" data-act="callin" data-id="${e.uid}">Вызвать в кабинет</button>` : ''}
         ${e.state === 'visit' ? `<button class="btn big" data-act="talk" data-id="${e.uid}">Продолжить разговор</button>` : ''}
@@ -575,11 +583,12 @@ const UI = (() => {
       <h4>Что делать</h4>
       <ul>
         <li><b>Рабочий стол</b> (лоток документов) — три вкладки: <b>Документы</b>, <b>Резюме</b> и <b>Новости</b>. Берите штамп «СОГЛАСОВАНО» или «ОТКАЗАНО» и шлёпайте по бумаге. Сомневаетесь — переключитесь на газету, не закрывая окно.</li>
-        <li><b>Газета «Утренний Кряк»</b> — крупные заголовки с плашками: какая бумага, сколько стоит и что сулит новость (ажиотаж, тревожный знак, обвал, ждут рост). Слухи выходят заранее — успейте купить или продать.</li>
+        <li><b>Газета «Утренний Кряк»</b> — крупные заголовки с плашками: какая бумага, сколько стоит и что сулит новость (ажиотаж, тревожный знак, обвал, ждут рост). Слухи иногда ошибаются. Покупки ограничены, в стоимость портфеля уже включены расходы на продажу.</li>
         <li><b>Найм.</b> Когда кто-то уходит или вы его увольняете, стол пустеет, и в лоток начинают приходить резюме. «Согласовано» — человек выходит на работу. Читайте внимательно: лентяи пишут про сон и диван, а ГусьКорп подсылает «кандидатов» с гусиными рекомендациями.</li>
         <li><b>Сотрудники</b> работают за стеклом. Кликните по любому — откроется досье. Вызывайте подозрительных на ковёр: расспросите, обыщите портфель, премируйте, оштрафуйте или увольте.</li>
+        <li><b>Распоряжения.</b> Каждое повышение открывает ещё один вариант на вкладке «Баланс». Выберите один за смену. Здесь же можно вернуть кредит до визита коллектора.</li>
         <li><b>Офис живёт сам.</b> Сотрудники ходят за кофе, болтают у кулера, кормят кота и сами приходят к вам с жалобами, идеями и просьбами.</li>
-        <li><b>Шпионы ГусьКорп</b> фотографируют чертежи и копируют дискеты. Пока шпион на месте — будут утечки, и завтра тоже.</li>
+        <li><b>Шпионы ГусьКорп</b> фотографируют чертежи и копируют дискеты. С доказательствами можно предложить двойную игру. В досье выберите задание. Агент выполнит его через полчаса или перед закрытием, затем ежедневно в 10:30.</li>
         <li><b>Безумие.</b> Полоска над головой — рассудок. За ночь люди отдыхают, но не до конца: если вечером офис был Уолл-стрит, утро начнётся на нервах.</li>
         <li><b>Деньги.</b> Касса, акции, облигации и репутация переходят в следующий день. Покупки вроде массажного кресла и кофемашины остаются навсегда.</li>
         <li><b>Совет директоров</b> в 18:00: повышение (план растёт), оставление, штраф или увольнение. Два штрафа подряд — увольнение. Игра сохраняется в начале каждого дня.</li>
@@ -599,11 +608,22 @@ const UI = (() => {
     const b = ev.target.closest('[data-act]');
     if (!b || b.disabled) return;
     const a = b.dataset.act;
+    if (a === 'order' || a === 'repay' || a === 'mission') {
+      ev.preventDefault();
+      if (a === 'order') Office.order(+b.dataset.id);
+      if (a === 'repay') Office.repay();
+      if (a === 'mission' && curArg?.doubleAgent && Sim.missions[+b.dataset.id]) {
+        curArg.taskId = +b.dataset.id;
+        Sim.toast('Задание принято. ' + Sim.missions[curArg.taskId], 'good');
+      }
+      render(true);
+      return;
+    }
     if (a === 'buy' || a === 'sell' || a === 'bond' || a === 'phone') {
       ev.preventDefault();
-      if (a === 'buy') { const n = Market.buy(b.dataset.id, +b.dataset.v); if (n) { Sfx.play('coin'); Sim.log(`Куплено ${n} акций ${b.dataset.id}`); } else { Sfx.play('bad'); toast('Не хватает денег.', 'bad'); } }
+      if (a === 'buy') { const n = Market.buy(b.dataset.id, +b.dataset.v); if (n) { Sfx.play('coin'); Sim.log(`Куплено ${n} акций ${b.dataset.id}`); } else { Sfx.play('bad'); toast('Не хватает денег или исчерпан лимит акций.', 'bad'); } }
       if (a === 'sell') { const got = Market.sell(b.dataset.id); if (got) { Sfx.play('coin'); Sim.log(`Продано ${b.dataset.id} на ${U.money(got)}`); } }
-      if (a === 'bond') { if (Market.buyBonds(+b.dataset.v)) { Sfx.play('coin'); Sim.log(`Куплены облигации на ${U.money(+b.dataset.v)}`); } else { Sfx.play('bad'); toast('Не хватает денег.', 'bad'); } }
+      if (a === 'bond') { if (Market.buyBonds(+b.dataset.v)) { Sfx.play('coin'); Sim.log(`Куплены облигации на ${U.money(+b.dataset.v)}`); } else { Sfx.play('bad'); toast('Не хватает денег или превышен лимит облигаций.', 'bad'); } }
       if (a === 'phone') Sim.phoneAction(b.dataset.id);
       render();
     }
@@ -710,7 +730,7 @@ const UI = (() => {
     if (!e.searched) opts.push({ label: 'Проверить портфель и телефон', fn: () => openTalk(e, Sim.search(e)) });
     if (!e.soul) opts.push({ label: 'Поговорить по душам (+рассудок)', fn: () => openTalk(e, Sim.soul(e)) });
     opts.push({ label: 'Принять решение →', fn: () => decide(e) });
-    dialog({ speaker: speakerOf(e), text: U.fill(text || U.pick(Data.TALK.greet[st]), e), options: opts, kind: 'talk' });
+    dialog({ speaker: speakerOf(e), text: U.fill(text || lineFor(e,'greet'+st,Data.TALK.greet[st]), e), options: opts, kind: 'talk' });
   }
   function decide(e) {
     const opts = [

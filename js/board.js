@@ -89,7 +89,7 @@ const Board = (() => {
     const next = Sim.RANKS[Math.min(Sim.RANKS.length - 1, G.career.rank + 1)];
     L.verdict = {
       promo: G.career.rank >= Sim.RANKS.length - 1 ? 'Совет аплодирует стоя! Выше должности уже нет — но премия ваша. Завтра план прежний, а слава — больше.'
-        : `Совет единогласно решил: вы ПОВЫШЕНЫ — теперь вы ${next.toLowerCase()}! Завтра кабинет побольше, утка позолоченнее, а план — выше.`,
+        : `Совет единогласно решил: вы ПОВЫШЕНЫ — теперь вы ${next.toLowerCase()}! Завтра в терминале откроется распоряжение «${Office.orders[G.career.rank][0]}». План тоже вырастет.`,
       stay: 'Совет решил: вы остаётесь на должности. Завтра новый день — работайте лучше, мы следим.',
       fine: 'Совет недоволен. Вы ОШТРАФОВАНЫ на $1 500. Ещё один такой день — и попрощаемся.',
       fired: why === 'bankrupt' ? 'Компания ушла в минус. Совет решил… вы УВОЛЕНЫ. Сдайте штампы и пропуск.'
@@ -107,7 +107,8 @@ const Board = (() => {
       ['Выручка от продаж', U.money(r.revenue, true), '', 'up'],
       ['Зарплаты и аренда', U.money(-(r.payroll + r.overhead)), '', 'down'],
       ['Сырьё', U.money(-r.materials), '', 'down'],
-      ['Офис, премии, хаос', U.money(-r.other), '', 'down'],
+      ['Офис, премии, хаос', U.money(-r.other), '', r.other > 0 ? 'down' : 'up'],
+      ...(r.interest ? [['Проценты и пеня', U.money(r.interest), '', 'down']] : []),
       ...(r.contracts ? [['Контракты', U.money(r.contracts, true), '', r.contracts > 0 ? 'up' : 'down']] : []),
       ...(r.bribe ? [['«Конверт» от Гусева', U.money(r.bribe, true), '', 'down']] : []),
       ['Инвестиции', U.money(r.investPnL, true), '', r.investPnL >= 0 ? 'up' : 'down'],

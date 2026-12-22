@@ -136,7 +136,7 @@ const Sim = (() => {
   }
 
   /* ---------- Начало рабочего дня ---------- */
-  function beginDay() {
+  function beginDay(resuming = false) {
     Object.assign(G, {
       time: CFG.DAY_START, acc: 0, speed: 1, paused: false, ledger: {}, price: G.priceBase,
       rubberOutMin: 0, producing: true, ducks: 0,
@@ -150,7 +150,7 @@ const Sim = (() => {
       plan: planFor(),
     });
     G.dayStartHoldings = Market.stocksValue();
-    G.dayStart = G.cash + G.dayStartHoldings;
+    G.dayStart = G.cash + G.dayStartHoldings - Office.debt();
     /* вчерашние документы, до которых не дошли руки */
     for (const key of G.carryDocs || []) {
       const d = Content.makeDoc(key);
@@ -160,6 +160,7 @@ const Sim = (() => {
     }
     G.carryDocs = [];
     NPC.init();
+    if (!resuming) Office.plan((t,type,data) => queue({t,type,...data}));
     buildSchedule();
     updateChaos();
   }
@@ -180,6 +181,10 @@ const Sim = (() => {
   function scheduleTraitEvents(e, from) {
     const add = (t, type, data) => { if (t < CFG.DAY_END - 10) queue(Object.assign({ t: Math.max(CFG.DAY_START + 2, t), type, eid: e.id, uid: e.uid }, data || {})); };
     from = Math.max(from, U.T(9, 30));
+    if (e.doubleAgent) {
+      add(U.T(10,30), 'mission');
+      return;
+    }
     const span = U.T(16, 40) - from;
     if (span < 30) return;
     if (e.trait === 'spy' && !e.doubleAgent) {
@@ -267,8 +272,13 @@ const Sim = (() => {
         ring(ev.key);
         break;
       }
-      case 'clue': showClue(e, ev); break;
-      case 'leak': leak(e); break;
+      case 'remind':
+        if (Office.debt()) toast('Прудбанк ждёт $4 400 до 14:00. Открыть баланс.', 'warn', () => UI.openPanel('terminal','balance'));
+        break;
+      case 'collect': if (G.career.due <= G.day) Office.repay(true); break;
+      case 'mission': mission(e); break;
+      case 'clue': if (!e?.doubleAgent) showClue(e, ev); break;
+      case 'leak': if (!e?.doubleAgent) leak(e); break;
       case 'news': addNews(ev.key, ev.ctx); break;
       case 'effect':
         if (ev.cash) money(ev.cash, ev.cat || 'other');
@@ -426,10 +436,12 @@ const Sim = (() => {
       addNews('fake_blueprint');
       return;
     }
-    if (e.doubleAgent) {
-      Market.jump('GOOS', -12); G.rep += 4;
-      toast(U.fill('Двойной агент {name} слил{|а} ГусьКорп фальшивые чертежи! Их акции падают.', e), 'good');
-      addNews('double_agent');
+    if (G.flags.intercept) {
+      G.flags.intercept--;
+      e.evidence = true;
+      e.suspicion = 100;
+      e.clues.push({t:G.time, text:'Агент перехватил передачу чертежей.', strong:true});
+      toast('Утечка предотвращена! На связи с Гусевым — ' + e.name, 'good', () => UI.openDossier(e));
       return;
     }
     G.leaks++; G.rep -= 6;
@@ -519,7 +531,7 @@ const Sim = (() => {
     const outs = G.emps.map(e => {
       let p = 0;
       if (!e.gone && !e.exiting && e.state === 'seated' && t >= e.sleepUntil) {
-        p = (e.skill / 60) * SF[stage(e)] * traitF(e) * (G.overtime ? 1.15 : 1) * CFG.PROD_MULT * (G.mods.motivation || 1);
+        p = (e.skill / 60) * SF[stage(e)] * traitF(e) * (G.overtime ? 1.15 : 1) * CFG.PROD_MULT * (G.mods.pace || 1) * (G.mods.motivation || 1);
       }
       raw += p;
       return p;
@@ -605,9 +617,9 @@ const Sim = (() => {
     e.asked = true;
     const st = stage(e);
     let s;
-    if (st >= 2) s = U.pick(Data.TALK.mad[st]);
-    else if (st === 1 && U.chance(0.5)) s = U.pick(Data.TALK.mad[1]);
-    else s = U.pick(Data.TALK.work[e.trait] || Data.TALK.work.normal);
+    if (st >= 2 || (st === 1 && U.chance(0.5))) s = lineFor(e,'stress'+st,Data.TALK.mad[st]);
+    else if (e.doubleAgent) s = lineFor(e,'agent',Data.agentLines);
+    else s = lineFor(e,'work'+e.trait,Data.byRole[e.role].concat(Data.TALK.work[e.trait] || []));
     const others = G.emps.filter(o => !o.gone && o !== e);
     const avg = others.length ? others.reduce((a, o) => a + o.produced, 0) / others.length : e.produced;
     return U.fill(s, e) + `\n(Выработка сегодня: ${Math.round(e.produced)} уток. В среднем по офису: ${Math.round(avg)}.)`;
@@ -615,6 +627,7 @@ const Sim = (() => {
 
   function search(e) {
     e.searched = true;
+    if (e.doubleAgent) return 'В портфеле только наши подложные документы. Связь с Гусевым под контролем.';
     if (e.trait === 'spy') {
       if (e.clues.some(c => c.strong) || e.evidence || U.chance(0.7)) {
         e.evidence = true; e.suspicion = 100;
@@ -639,15 +652,15 @@ const Sim = (() => {
     const st = stage(e);
     heal(e, 22);
     const pool = st >= 2 ? Data.TALK.soul.mad : (Data.TALK.soul[e.trait] || Data.TALK.soul.normal);
-    return U.pick(pool);
+    return lineFor(e,st >= 2 ? 'mad' : 'soul'+e.trait,pool.concat(Data.comfort));
   }
 
   function bonus(e) {
     if (G.cash < 200) return 'Не хватает денег на премию.';
     money(-200, 'staff'); heal(e, 35); G.bonuses++; e.bonus += 200;
-    if (e.trait === 'lazy') return 'О, премия! Спасибо, босс! (Кажется, работать {он|она} всё равно не собирается.)';
-    if (e.trait === 'spy') return 'Спасибо, босс… Вы так добры. (Отводит глаза.)';
-    return 'Спасибо, босс! Я горы сверну! Ну, или хотя бы пару тонн уток.';
+    const reaction = e.trait === 'lazy' ? 'Отлично, теперь можно отдохнуть!' :
+      e.trait === 'spy' ? 'Спасибо, босс… Вы так добры. (Отводит глаза.)' : 'Спасибо, босс! Я горы сверну!';
+    return lineFor(e,'bonus',[reaction,...Data.reward]);
   }
 
   function fine(e) {
@@ -655,9 +668,9 @@ const Sim = (() => {
     e.salaryPaid = Math.max(0, e.salaryPaid - 100);
     money(0, 'staff');
     hurt(e, 20);
-    if (e.trait === 'lazy') { e.lazyFixed = true; return 'Понял{|а}, понял{|а}… Иду работать по-настоящему. (Выработка вырастет.)'; }
-    if (e.trait === 'spy') return 'Как скажете. (Злобно что-то записывает в блокнот.)';
-    return 'За что?! Я же… ладно. (Уходит, сжав кулаки.)';
+    if (e.trait === 'lazy') e.lazyFixed = true;
+    const reaction = e.trait === 'spy' ? 'Как скажете. (Что-то записывает в блокнот.)' : 'За что?! Я же… ладно.';
+    return lineFor(e,'fine',[reaction,...Data.penalty]) + (e.trait === 'lazy' ? ' (Выработка вырастет.)' : '');
   }
 
   function fire(e) {
@@ -665,8 +678,12 @@ const Sim = (() => {
     G.firedCount++;
     Hire.opened(e);
     e.salaryPaid = Math.round(e.salary * 0.5);
+    if (e.doubleAgent) {
+      G.rep -= 3;
+      return 'Легенда раскрыта. Связь прекращаю. Репутация −3.';
+    }
     if (e.trait === 'spy') {
-      if (!e.doubleAgent) G.spiesCaught++;
+      G.spiesCaught++;
       G.rep += 8;
       Market.jump('GOOS', -5); Market.jump('QUAK', 3);
       toast(U.fill('Шпион ГусьКорп разоблачён! {name} покидает здание с коробкой.', e), 'good');
@@ -694,10 +711,43 @@ const Sim = (() => {
     return 'Правда можно? Спасибо, босс! Завтра буду как {новенький|новенькая}!';
   }
 
+  const missions = ['Подложить чертежи', 'Перехватить утечку', 'Найти шпиона'];
+  function mission(e) {
+    if (!e?.doubleAgent || e.exiting || e.gone || e.missionDay === G.day) return;
+    e.missionDay = G.day;
+    let report;
+    if (e.taskId === 1) {
+      G.flags.intercept = (G.flags.intercept || 0) + 1;
+      report = 'Канал под контролем. Следующая передача шпиона будет перехвачена до конца дня.';
+    } else if (e.taskId === 2) {
+      const target = present().find(o => o.trait === 'spy' && !o.doubleAgent && !o.evidence);
+      if (target) {
+        target.evidence = true;
+        target.suspicion = 100;
+        target.clues.push({t:G.time, text:'В списке выплат ГусьКорп. Источник — ' + e.name, strong:true});
+        report = 'В ведомости Гусева — ' + target.name + ' ' + target.surname + '. Улика в досье.';
+      } else report = 'В ведомости Гусева новых имён нет.';
+    } else {
+      Market.jump('GOOS', -8);
+      G.rep += 3;
+      addNews('double_agent');
+      report = 'ГусьКорп запустила в серию нашу подделку. GOOS −8%, репутация +3.';
+    }
+    e.clues.push({t:G.time, text:'Отчёт агента. ' + report});
+    toast(e.name + ' · ' + report, 'good', () => UI.openDossier(e));
+  }
+
   function turn(e) {
     if (U.chance(0.65)) {
+      e.turnedDay = G.day;
       e.doubleAgent = true; G.spiesCaught++; G.flags.turned = true; heal(e, 10);
-      toast(U.fill('{name} теперь двойной агент и будет сливать ГусьКорп фальшивки!', e), 'good');
+      e.activeClue = null;
+      e.fakeBlueprints = false;
+      G.sched = G.sched.filter(ev => ev.uid !== e.uid || !['clue','leak','errand'].includes(ev.type));
+      const t = Math.min(G.time + 30, CFG.DAY_END - 1);
+      if (t > G.time) queue({t, type:'mission', eid:e.id});
+      else mission(e);
+      toast(e.name + ' · Задание агента можно выбрать в досье.', 'good', () => UI.openDossier(e));
       Sfx.play('good');
       return 'Ладно… Я буду передавать им то, что вы скажете. Только не увольняйте!';
     }
@@ -761,6 +811,7 @@ const Sim = (() => {
     money(-payroll, 'payroll');
     money(-CFG.OVERHEAD, 'overhead');
     const notes = [];
+    if (Office.debt()) notes.push('Кредит $4 000 не входит в прибыль. Завтра до 14:00 верните $4 400.');
     if (G.market.bonds) {
       const b = G.market.bonds;
       money(b * (1 + G.market.bondRate), 'invest');
@@ -781,10 +832,10 @@ const Sim = (() => {
     if (G.contracts.fake) { money(-4000, 'contracts'); G.rep -= 4; notes.push('Goose & Partners выставила неустойку $4 000 за «сорванный» заказ.'); }
     G.rep = U.clamp(G.rep, 0, 100);
     const holdings = Market.stocksValue();
-    const profit = G.cash + holdings - G.dayStart;
+    const profit = G.cash + holdings - Office.debt() - G.dayStart;
     const investPnL = (L.invest || 0) + holdings - G.dayStartHoldings;
     const todays = G.emps.concat(G.alumni.filter(a => a.leftDay === G.day && !G.emps.includes(a)));
-    const spies = todays.filter(e => e.trait === 'spy').length;
+    const spies = todays.filter(e => e.trait === 'spy' && (!e.doubleAgent || e.turnedDay === G.day)).length;
     const decided = G.docStats.correct + G.docStats.wrong;
     const ignored = G.inbox.filter(d => (typeof d.correct === 'function' ? d.correct() : d.correct) != null).length;
     const report = {
@@ -792,6 +843,7 @@ const Sim = (() => {
       revenue: L.sales || 0, payroll, overhead: CFG.OVERHEAD,
       materials: -(L.materials || 0),
       other: -((L.office || 0) + (L.staff || 0) + (L.chaos || 0) + (L.charity || 0)),
+      interest: L.interest || 0,
       contracts: L.contracts || 0, bribe: L.bribe || 0,
       investPnL, holdings, profit,
       docsCorrect: G.docStats.correct, docsWrong: G.docStats.wrong, docsIgnored: ignored, decided,
@@ -802,7 +854,7 @@ const Sim = (() => {
       boughtUTKA: !!G.flags.bought_UTKA, boughtENGN: !!G.flags.bought_ENGN,
       utkaCrashed: Market.happened('UTKA', 'crash'), engnCrashed: Market.happened('ENGN', 'crash'),
       bonds: G.market.bondsDone || 0, penny: G.market.pennyDone || 0, pennyWin: G.market.pennyWin,
-      bankrupt: G.cash + holdings < 0,
+      bankrupt: G.cash + holdings - Office.debt() < 0,
       cash: G.cash, wallet: G.career.wallet,
     };
     G.lastReport = report;
@@ -907,7 +959,7 @@ const Sim = (() => {
 
   /* ---------- Сохранение: полный снимок дня в текущий слот (см. saves.js) ---------- */
   const EMP_KEEP = ['uid', 'id', 'female', 'look', 'trait', 'pers', 'name', 'surname', 'role', 'salary', 'skill', 'stress', 'col', 'row', 'sanity',
-    'clues', 'suspicion', 'evidence', 'lazyFixed', 'doubleAgent', 'herring', 'gone', 'vacant', 'days', 'hiredDay', 'recruited', 'raised', 'age', 'leftDay'];
+    'clues', 'suspicion', 'evidence', 'lazyFixed', 'doubleAgent', 'turnedDay', 'taskId', 'missionDay', 'lines', 'herring', 'gone', 'vacant', 'days', 'hiredDay', 'recruited', 'raised', 'age', 'leftDay'];
   /* поля текущего дня — чтобы продолжить с того же места */
   const DAY_KEEP = ['produced', 'searched', 'asked', 'soul', 'fined', 'bonus', 'salaryPaid', 'sleepUntil', 'fired', 'quit', 'fled', 'home', 'exiting',
     'maxStage', 'probed', 'whistled', 'askedWfh', 'thanked', 'fakeBlueprints'];
@@ -959,12 +1011,19 @@ const Sim = (() => {
     G.emps = o.emps.map(reviveEmp);
     G.alumni = (o.alumni || []).map(reviveEmp);
     Market.load(o.market);
-    beginDay();
+    beginDay(o.v === 3 && !!o.mid);
     G.brief = o.brief || [];
     if (o.v !== 3 || !o.mid) return;
     Object.assign(G, o.mid);
     G.ended = !!o.mid.ended;
     G.sched = o.sched || [];
+    // Снимки до появления заданий не содержат события выхода на связь.
+    for (const e of present()) {
+      if (e.doubleAgent && !G.ended && e.missionDay !== G.day &&
+          !G.sched.some(ev => ev.type === 'mission' && ev.uid === e.uid)) {
+        queue({type:'mission', eid:e.id, t:Math.max(G.time, U.T(10,30))});
+      }
+    }
     G.inbox = [];
     for (const x of o.inbox || []) {
       const d = x.key === 'resume' && x.cand ? Hire.resumeDoc(reviveEmp(x.cand)) : Content.makeDoc(x.key);
@@ -978,7 +1037,7 @@ const Sim = (() => {
   }
 
   return {
-    stage, present, heal, hurt, money, log, toast, addNews, newGame, queue, minute, makeEmployee, byUid, scheduleTraitEvents, payrollNow,
+    missions, stage, present, heal, hurt, money, log, toast, addNews, newGame, queue, minute, makeEmployee, byUid, scheduleTraitEvents, payrollNow,
     applyVerdict, nextDay, save, snapshot, restore, RANKS, WEEK, WEEK_FULL, weekday,
     receiveDoc, decideDoc, ring, PHONE, phoneAction,
     callIn, endVisit, askWork, search, soul, bonus, fine, fire, sendHome, turn, quit, goHomeFromDesk, arrive, endDay,
