@@ -110,6 +110,7 @@ const Market = (() => {
     if (n <= 0) return 0;
     const cost = n * k.price * (1 + fee(k));
     Sim.money(-cost, 'invest');
+    G.flags.volume=(G.flags.volume||0)+cost;
     k.shares += n; k.cost += cost;
     G.flags['bought_' + id] = true;
     return n;
@@ -120,6 +121,7 @@ const Market = (() => {
     const n = frac >= 1 ? k.shares : Math.max(1, Math.floor(k.shares * frac));
     const got = n * k.price * (1 - fee(k));
     k.cost -= k.cost * (n / k.shares);
+    G.flags.volume=(G.flags.volume||0)+got;
     k.shares -= n;
     Sim.money(got, 'invest');
     return got;

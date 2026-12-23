@@ -116,7 +116,7 @@ const Hire = (() => {
   function batch(slot, n, from, gap) {
     const traits = ['normal'];
     for (let k = 1; k < n; k++) traits.push(U.pick(['spy', 'lazy', 'normal', 'star', 'spy', 'lazy']));
-    if (U.chance(0.3)) traits[0] = 'star';
+    if (U.chance(U.clamp(0.3+(G.living.trust-50)/125,0.08,0.65))) traits[0] = 'star';
     U.shuffle(traits);
     traits.forEach((tr, k) => Sim.queue({ t: from + k * gap + U.randi(0, 6), type: 'resume', role: slot.role, trait: tr }));
   }

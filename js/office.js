@@ -95,6 +95,9 @@ const Office = (() => {
     function resolve(ok) {
       const fx = ok ? yes : no;
       if ((fx.cash < 0 && G.cash < -fx.cash) || (fx.kg < 0 && G.rubber < -fx.kg)) return 'Не хватает ресурсов. Дело закрыто без изменений.';
+      if(ok && ['case_school','case_museum','case_parade'].includes(key)) G.flags.civic=true;
+      if(ok && key==='case_twins') G.flags.twins=true;
+      if(ok && key==='cases_twins') G.flags.recall=true;
       const next = key.replace('case_', 'cases_');
       if (ok && !sequel && sequels[next]) (G.career.sequels ||= []).push(next);
       if (ok && head) Sim.addNews({head,lede,img,tag:'Жизнь офиса',big:true});

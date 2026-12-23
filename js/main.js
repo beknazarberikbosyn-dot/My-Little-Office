@@ -68,7 +68,7 @@ const Game = (() => {
       $('title').classList.add('hidden');
       Sfx.init();
       if (!musicOn) { Sfx.startMusic(); musicOn = true; }
-      nextDay();
+      morning();
     } else if (G.time <= CFG.DAY_START) start();
     else resume();
   }
@@ -94,7 +94,7 @@ const Game = (() => {
   /* Автосохранение */
   let lastSave = 0;
   function save(manual) {
-    if (!['day', 'intro', 'verdict'].includes(G.phase)) return false;
+    if (!['day', 'intro', 'verdict', 'evening'].includes(G.phase)) return false;
     const ok = Sim.save();
     lastSave = performance.now();
     if (manual) UI.toast(ok ? 'Игра сохранена.' : 'Не удалось сохранить: хранилище браузера недоступно или переполнено.', ok ? 'good' : 'bad');
@@ -106,6 +106,19 @@ const Game = (() => {
   }
   /* Вечер → утро: всё сегодняшнее переходит в завтра */
   function nextDay() {
+    if (G.phase !== 'verdict') return;
+    $('b-next').disabled=true;
+    const f=$('fade');
+    f.innerHTML='';
+    f.classList.add('show');
+    setTimeout(()=>{
+      $('board').classList.add('hidden');
+      Evening.start(morning);
+      f.classList.remove('show');
+    },800);
+  }
+  function morning() {
+    G.phase='dawn';
     const f = $('fade');
     const d = G.day + 1;
     f.innerHTML = `<div><b>${Sim.WEEK_FULL[Sim.weekday(d)]}</b><span>День ${d}. 9:00.<br>Кофе, лифт, лоток с документами…</span></div>`;
@@ -215,7 +228,8 @@ const Game = (() => {
     World.update(G.paused ? 0 : dt);
     ctx.setTransform(DS, 0, 0, DS, 0, 0);
     ctx.imageSmoothingEnabled = false;
-    if (G.phase === 'prologue') Prologue.render(ctx, dt);
+    if (G.phase === 'evening' || G.phase === 'dawn' && !G.ended) Evening.render(ctx,dt);
+    else if (G.phase === 'prologue') Prologue.render(ctx, dt);
     else if (G.phase === 'board' || G.phase === 'verdict') Board.render(ctx, dt);
     else World.render(ctx);
     UI.update(dt);
@@ -249,6 +263,7 @@ const Game = (() => {
       if (h) { Sfx.play('click'); h.cb(); }
     });
     window.addEventListener('keydown', ev => {
+      if (G.phase === 'evening' && ev.key==='Escape') { Evening.end(); return; }
       if (G.phase === 'prologue' && Prologue.onKey(ev)) { ev.preventDefault(); return; }
       if (UI.onKey(ev)) { ev.preventDefault(); return; }
       const k = ev.key.toLowerCase();

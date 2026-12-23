@@ -41,6 +41,13 @@ const Sim = (() => {
   function addNews(key, ctx) {
     const n = typeof key === 'string' ? News.make(key, ctx) : key;
     if (!n) return;
+    if (key==='leak') {
+      const prev=G.news.find(x=>x.key===key);
+      if(prev) {
+        G.news.splice(G.news.indexOf(prev),1);
+        n.head='Новые утечки в «Кря»: за день уже '+G.leaks;
+      }
+    }
     n.t = G.time; n.day = G.day;
     G.news.unshift(n);
     if (G.news.length > 40) G.news.pop();
@@ -124,7 +131,7 @@ const Sim = (() => {
 
   function newGame() {
     G = {
-      phase: 'title', day: 1, uidSeq: 0, emps: [], alumni: [],
+      living: Living.initial(), phase: 'title', day: 1, uidSeq: 0, emps: [], alumni: [],
       cash: CFG.START_CASH, rep: 50, rubber: CFG.START_RUBBER, priceBase: CFG.DUCK_PRICE,
       career: { rank: 0, strikes: 0, wallet: 0, history: [] },
       owned: {}, memory: {}, catHunger: 42, carryDocs: [], docSeq: 410, brief: null,
@@ -149,6 +156,7 @@ const Sim = (() => {
       chaosEvents: 0, speakerUses: 0, dialog: false, dialogKind: null, panel: null,
       plan: planFor(),
     });
+    if (!resuming) Living.morning();
     G.dayStartHoldings = Market.stocksValue();
     G.dayStart = G.cash + G.dayStartHoldings - Office.debt();
     /* вчерашние документы, до которых не дошли руки */
@@ -220,7 +228,7 @@ const Sim = (() => {
 
     /* утренний выпуск газеты */
     const m = CFG.DAY_START + 1;
-    const n0 = G.sched.length;
+
     if (G.day === 1) ['utka_hype', 'engn_aaa', 'goos_promise'].forEach(k => news(m, k));
     else {
       const y = mem.report || {};
@@ -238,7 +246,7 @@ const Sim = (() => {
       if (mem.recruited) news(m, 'goose_recruit');
       const vac = Hire.vacancies().length;
       if (vac) news(m, 'hiring', { n: vac });
-      if (G.sched.length - n0 < 3) news(m, 'filler');
+      news(m, 'city');
     }
     /* сценарий биржи: слухи заранее, развязка в момент события */
     for (const ev of G.market.ev) {
@@ -294,6 +302,7 @@ const Sim = (() => {
       }
       case 'deliver':
         G.rubber += ev.kg;
+        if (ev.urgent) G.secondGrade = (G.secondGrade || 0) + ev.kg;
         G.flags.rubberOut = false; G.flags.rubberLow = false;
         toast(`Привезли резину: +${ev.kg} кг. Конвейер снова крутится.`, 'good');
         NPC.courier(ev.kg);
@@ -386,9 +395,9 @@ const Sim = (() => {
       },
     },
     {
-      id: 'rubber', name: 'Срочная резина, 250 кг', cd: 60, cost: () => 1500,
-      desc: () => 'Втридорога ($6/кг), зато через 20 минут',
-      run() { queue({ t: G.time + 20, type: 'deliver', kg: 250 }); return 'Курьер выехал. Резина будет через 20 минут.'; },
+      id: 'rubber', name: 'Срочная резина, 250 кг (второй сорт)', cd: 60, cost: () => Math.round(500*(G.mods.quote||3)),
+      desc: () => 'Доставка за 20 минут, около 6% брака',
+      run() { queue({ t: G.time + 20, type: 'deliver', kg: 250, urgent:true }); return 'Курьер выехал. Резина будет через 20 минут.'; },
     },
   ];
   function phoneAction(id) {
@@ -396,6 +405,7 @@ const Sim = (() => {
     if (!a || G.time < (G.cd[id] || 0)) return;
     const cost = a.cost();
     if (cost > G.cash) { toast('Не хватает денег.', 'bad'); Sfx.play('bad'); return; }
+    if (id === 'rubber') G.flags.kg=(G.flags.kg||0)+250;
     if (cost) money(-cost, id === 'rubber' ? 'materials' : 'office');
     G.cd[id] = G.time + a.cd;
     const r = a.run();
@@ -437,7 +447,7 @@ const Sim = (() => {
       return;
     }
     if (G.flags.intercept) {
-      G.flags.intercept--;
+      G.flags.intercept--; G.flags.blocked=true;
       e.evidence = true;
       e.suspicion = 100;
       e.clues.push({t:G.time, text:'Агент перехватил передачу чертежей.', strong:true});
@@ -537,6 +547,7 @@ const Sim = (() => {
       return p;
     });
     let factor = t < G.breakdownUntil ? 0 : 1;
+    if(!factor) G.flags.downtime=(G.flags.downtime||0)+1;
     const need = raw * factor * CFG.KG_PER_DUCK;
     if (need > G.rubber + 1e-6) {
       factor *= need > 0 ? G.rubber / need : 0;
@@ -551,6 +562,10 @@ const Sim = (() => {
       toast(`Резины осталось ~${Math.round(G.rubber)} кг — примерно на полчаса.`, 'warn');
     }
     const made = raw * factor;
+    const rough = Math.min(G.secondGrade || 0, G.rubber, made*CFG.KG_PER_DUCK);
+    G.secondGrade = Math.min(G.secondGrade || 0, G.rubber) - rough;
+    G.flags.defects = (G.flags.defects || 0) + rough/CFG.KG_PER_DUCK*0.06 +
+      made*(G.flags.twins ? 0.16 : G.flags.bearing && !G.flags.foremanFixed ? 0.025 : 0);
     G.rubber = Math.max(0, G.rubber - made * CFG.KG_PER_DUCK);
     G.emps.forEach((e, i) => { e.produced += outs[i] * factor; });
     G.ducks += made;
@@ -751,7 +766,7 @@ const Sim = (() => {
       Sfx.play('good');
       return 'Ладно… Я буду передавать им то, что вы скажете. Только не увольняйте!';
     }
-    e.fled = true; G.leaks++; G.rep -= 6;
+    e.fled = true; G.flags.fled=true; G.leaks++; G.rep -= 6;
     Hire.opened(e);
     Market.jump('GOOS', 6); Market.jump('QUAK', -3);
     toast(U.fill('{name} сбежал{|а} к ГусьКорп прямо с чертежами!', e), 'bad');
@@ -805,6 +820,7 @@ const Sim = (() => {
 
   /* ---------- Конец дня ---------- */
   function endDay() {
+    if (G.living.closed===G.day && G.lastReport) return G.lastReport;
     G.phase = 'ending';
     const L = G.ledger;
     const payroll = payrollNow();
@@ -831,6 +847,7 @@ const Sim = (() => {
     }
     if (G.contracts.fake) { money(-4000, 'contracts'); G.rep -= 4; notes.push('Goose & Partners выставила неустойку $4 000 за «сорванный» заказ.'); }
     G.rep = U.clamp(G.rep, 0, 100);
+    Living.close(notes);
     const holdings = Market.stocksValue();
     const profit = G.cash + holdings - Office.debt() - G.dayStart;
     const investPnL = (L.invest || 0) + holdings - G.dayStartHoldings;
@@ -870,6 +887,7 @@ const Sim = (() => {
     else if (verdict === 'stay') C.wallet += 400;
     else if (verdict === 'fine') { C.strikes++; C.wallet -= 1500; }
     C.last = verdict;
+    G.living.home.level=Math.max(G.living.home.level,C.rank*2 + Number(verdict==='stay' && C.history.length>1));
   }
 
   /* Ночь: всё, что случилось сегодня, переходит в завтра */
@@ -949,10 +967,14 @@ const Sim = (() => {
     if (pending) brief.push(`Вчерашние документы, до которых не дошли руки: ${pending}. Они уже в лотке.`);
     if (G.owned.massage || G.owned.coffee) brief.push(`Вчерашние покупки работают: ${[G.owned.massage && 'массажное кресло', G.owned.coffee && 'новая кофемашина'].filter(Boolean).join(' и ')}.`);
 
+    // Оплаченная поставка после 18:00 переносится в начало следующей смены.
+    const deliveries=G.sched.filter(ev=>ev.type==='deliver' && ev.t>=CFG.DAY_END);
     G.memory = mem;
+    G.ended=false;
     G.day++;
     Market.newDay();
     beginDay();
+    for(const ev of deliveries) queue({...ev,t:CFG.DAY_START+ev.t-CFG.DAY_END});
     G.brief = brief;
     save();
   }
@@ -973,10 +995,10 @@ const Sim = (() => {
     const cat = NPC.cat();
     const docs = G.inbox.concat(NPC.transit());
     return {
-      v: 3, saved: Date.now(), day: G.day, uidSeq: G.uidSeq, cash: G.cash, rep: G.rep, rubber: G.rubber, priceBase: G.priceBase,
+      living:G.living, secondGrade:G.secondGrade, v: 3, saved: Date.now(), day: G.day, uidSeq: G.uidSeq, cash: G.cash, rep: G.rep, rubber: G.rubber, priceBase: G.priceBase,
       career: G.career, owned: G.owned, memory: G.memory, catHunger: cat ? cat.hunger : G.catHunger, docSeq: G.docSeq, brief: G.brief,
       emps: G.emps.map(pickEmp), alumni: G.alumni.slice(-20).map(pickEmp), market: Market.save(),
-      mid: Object.assign(pick(G, MID_KEEP), { ended: G.phase === 'verdict' }),
+      mid: Object.assign(pick(G, MID_KEEP), { ended: ['verdict','evening'].includes(G.phase) }),
       inbox: docs.filter(d => d.key).map(d => ({ key: d.key, no: d.no, arrived: d.arrived, old: !!d.old, cand: d.cand ? pickEmp(d.cand) : null })),
       /* звонок, который звенел в момент сохранения, раздастся снова */
       sched: (G.call && !G.dialog ? [{ t: G.time + 1, type: 'call', key: G.call.key }] : []).concat(G.sched.filter(ev => ev.type !== 'fn')),
@@ -990,7 +1012,7 @@ const Sim = (() => {
     try { return Saves.write(snapshot(), meta()); } catch (err) { return false; }
   }
   function meta() {
-    return { day: G.day, time: G.time, rank: RANKS[G.career.rank], cash: Math.round(G.cash), ended: G.phase === 'verdict', strikes: G.career.strikes };
+    return { day: G.day, time: G.time, rank: RANKS[G.career.rank], cash: Math.round(G.cash), ended: ['verdict','evening'].includes(G.phase), strikes: G.career.strikes };
   }
   const reviveEmp = x => {
     const e = dayFields(Object.assign({ clues: [], suspicion: 0 }, x));
@@ -1008,6 +1030,9 @@ const Sim = (() => {
       career: o.career, owned: o.owned || {}, memory: o.memory || {}, catHunger: o.catHunger != null ? o.catHunger : 40,
       carryDocs: o.v === 2 ? (o.carryDocs || []) : [], docSeq: o.docSeq || 410, brief: o.brief || [],
     };
+    G.living=o.living || Living.initial();
+    if(!o.living) G.living.home.level=G.career.rank*2;
+    G.secondGrade=o.secondGrade||0;
     G.emps = o.emps.map(reviveEmp);
     G.alumni = (o.alumni || []).map(reviveEmp);
     Market.load(o.market);

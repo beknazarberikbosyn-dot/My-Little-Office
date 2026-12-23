@@ -12,12 +12,12 @@ const Content = (() => {
   /* ---------- Документы ---------- */
   const DOCS = {
     rubber_legit() {
-      const kg = 500, total = 1500;
+      const kg = G.mods.quota||500, quote=G.mods.quote||3, total=Math.round(kg*quote);
       return {
         title: 'Счёт на закупку резины', from: 'Отдел снабжения', kind: 'invoice',
         body: 'Прошу согласовать оплату очередной партии резины для производства уток. Поставщик проверенный, работаем много лет.',
         rows: [
-          ['Поставщик', 'ТОО «Каучук-Трейд» (с 1994 г.)'], ['Объём', `${kg} кг`], ['Цена', '$3.00 за кг'],
+          ['Поставщик', G.mods.coop?'Городской кооператив (без квоты)':'ТОО «Каучук-Трейд» (с 1994 г.)'], ['Объём', `${kg} кг`], ['Цена', `$${quote.toFixed(2)} за кг`],
           ['Итого', U.money(total)], ['Оплата', 'по факту поставки'], ['Доставка', 'через 25 минут'],
           ['На складе (на момент запроса)', `${Math.round(G.rubber)} кг`],
         ],
@@ -27,6 +27,7 @@ const Content = (() => {
         approve() {
           if (G.cash < total) return noCash();
           Sim.money(-total, 'materials');
+          G.flags.kg=(G.flags.kg||0)+kg;
           Sim.queue({ t: G.time + 25, type: 'deliver', kg });
           return R(`Оплачено ${U.money(total)}. Резина приедет через 25 минут.`, 'good');
         },
@@ -47,8 +48,8 @@ const Content = (() => {
         correct: 'reject',
         approve() {
           if (G.cash < total) return noCash();
-          Sim.money(-total, 'materials'); G.rep -= 3; Market.jump('GOOS', 4);
-          Sim.queue({ t: G.time + 40, type: 'deliver', kg: 200 });
+          G.flags.kg=(G.flags.kg||0)+500; Sim.money(-total, 'materials'); G.rep -= 3; Market.jump('GOOS', 4);
+          Sim.queue({ t: G.time + 40, type: 'deliver', kg: 200, urgent:true });
           Sim.queue({ t: G.time + 41, type: 'effect', text: '«Гусиный Пух» оказался подставной фирмой ГусьКорп! Пришло всего 200 кг, и те пахнут гусём.', tone: 'bad' });
           return R(`Отправлено ${U.money(total)} предоплатой на Каймановы острова. Ждём резину…`, 'warn');
         },
@@ -276,7 +277,7 @@ const Content = (() => {
         body: U.fill('Я делаю больше всех в офисе. ГусьКорп предлагает мне на $120 в день больше. Прошу повысить зарплату, иначе мне придётся уйти. С уважением, {name}.', e),
         rows: [['Текущая зарплата', `$${e.salary}/день`], ['Просит', '+$120/день'], ['Выработка сегодня', `${Math.round(e.produced)} уток`], ['Средняя по офису', `${avg} уток`]],
         sign: nm(e), correct: 'approve',
-        approve() { e.salary += 120; e.salaryPaid += 120; e.raised = true; Sim.heal(e, 25); return R(U.fill('{name} счастлив{|а} и работает ещё усерднее.', e), 'good'); },
+        approve() { e.salary += 120; e.salaryPaid += 120; e.raised = true; G.flags.raised=true; Sim.heal(e, 25); return R(U.fill('{name} счастлив{|а} и работает ещё усерднее.', e), 'good'); },
         reject() {
           if (U.chance(0.6)) { Sim.queue({ t: G.time + 25, type: 'quit', eid: e.id }); return R(U.fill('{name} молча открывает сайт ГусьКорп с вакансиями…', e), 'warn'); }
           Sim.hurt(e, 20); return R(U.fill('{name} обидел{ся|ась}, но остал{ся|ась}.', e), 'warn');
@@ -332,8 +333,8 @@ const Content = (() => {
         body: 'Наш клиент Г. Гусев глубоко оскорблён публикацией записи разговора. Предлагаем мировое соглашение: вы платите компенсацию и публично извиняетесь.',
         rows: [['Компенсация', '$3 000'], ['Извинения', 'на первой полосе «Утреннего Кряка»'], ['Доказательства клиента', '«честное гусиное слово»'], ['Наша запись разговора', 'подлинная, есть у редакции']],
         sign: 'Адвокат Б. Гогот', correct: 'reject',
-        approve() { if (G.cash < 3000) return noCash(); Sim.money(-3000, 'office'); G.rep -= 5; Market.jump('GOOS', 3); return R('Вы заплатили Гусеву и извинились. Пресса недоумевает, ГусьКорп ликует.', 'bad'); },
-        reject() { G.rep += 3; Market.jump('GOOS', -3); return R('Иск отклонён. Суд не принял «честное гусиное слово» как доказательство.', 'good'); },
+        approve() { if (G.cash < 3000) return noCash(); G.flags.settled=true; Sim.money(-3000, 'office'); G.rep -= 5; Market.jump('GOOS', 3); return R('Вы заплатили Гусеву и извинились. Пресса недоумевает, ГусьКорп ликует.', 'bad'); },
+        reject() { G.flags.won=true; G.rep += 3; Market.jump('GOOS', -3); return R('Иск отклонён. Суд не принял «честное гусиное слово» как доказательство.', 'good'); },
       };
     },
     severance() {
@@ -343,7 +344,7 @@ const Content = (() => {
         body: `Меня уволили без причины, хотя я честно работал(а). Требую компенсацию, иначе обращаюсь в суд и в газеты.`,
         rows: [['Заявитель', who], ['Требование', 'компенсация $700'], ['Если отказать', 'суд и статья в газете: ≈ −$1 500 и репутация −5'], ['Проверка HR', 'нарушений за сотрудником не найдено']],
         sign: who, correct: 'approve',
-        approve() { if (G.cash < 700) return noCash(); Sim.money(-700, 'staff'); Sim.present().forEach(e => Sim.heal(e, 4)); return R('Компенсация выплачена. В офисе облегчённо выдохнули: босс умеет признавать ошибки.', 'good'); },
+        approve() { if (G.cash < 700) return noCash(); G.flags.severance=true; Sim.money(-700, 'staff'); Sim.present().forEach(e => Sim.heal(e, 4)); return R('Компенсация выплачена. В офисе облегчённо выдохнули: босс умеет признавать ошибки.', 'good'); },
         reject() {
           Sim.queue({ t: G.time + 90, type: 'effect', cash: -1500, cat: 'staff', rep: -5, text: 'Суд встал на сторону уволенного сотрудника: −$1 500, репутация −5.', tone: 'bad' });
           return R('Претензия отклонена. Юристы говорят, суд будет через пару часов.', 'warn');
@@ -395,6 +396,7 @@ const Content = (() => {
   }
 
   function makeDoc(key) {
+    if(key==='city_order') return Living.cityOrder();
     if (key === 'credit' || /^cases?_/.test(key)) return Office.doc(key);
     const f = DOCS[key];
     if (!f) return null;

@@ -220,7 +220,7 @@ const Board = (() => {
         <div><small>Дни</small><span class="hist">${hist}</span></div>
       </div>
       <div class="v-btns">
-        ${fired ? '<button class="btn big" id="b-again">Начать новую карьеру</button>' : `<button class="btn big" id="b-next">Следующий день: ${Sim.WEEK_FULL[Sim.weekday(G.day + 1)].toLowerCase()} →</button>`}
+        ${fired ? '<button class="btn big" id="b-again">Начать новую карьеру</button>' : `<button class="btn big" id="b-next">Домой →</button>`}
         <button class="btn" id="b-report">Отчёт ещё раз</button>
       </div>
       <p class="muted small">${fired ? `Вы продержались дней: ${G.day}. ${best > G.day ? `Рекорд — ${best}.` : 'Это ваш рекорд!'}` : 'Всё, что было сегодня, перейдёт в завтра: деньги, люди, шпионы, репутация и недоделанные дела. Игра сохраняется в начале каждого дня.'}</p>
@@ -301,5 +301,5 @@ const Board = (() => {
     ctx.fillRect(0, 0, 40, H); ctx.fillRect(W - 40, 0, 40, H);
   }
 
-  return { start, render, score };
+  return { start, render, score, getVerdict };
 })();

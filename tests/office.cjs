@@ -4,7 +4,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const dummy = new Proxy({}, { get: () => () => {} });
 const context = vm.createContext({UI:dummy, Sfx:dummy, World:dummy, Saves:dummy, assert});
-for (const file of ['util','data','map','news','market','office','content','hire','sim','npc']) {
+for (const file of ['util','data','map','news','living','market','office','content','hire','sim','npc']) {
   vm.runInContext(fs.readFileSync(__dirname+'/../js/'+file+'.js','utf8'),context,{filename:file+'.js'});
 }
 vm.runInContext(`

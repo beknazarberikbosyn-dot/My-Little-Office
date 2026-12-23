@@ -348,6 +348,8 @@ const UI = (() => {
         ${line('Прогноз прибыли дня ≈', U.money(f.profit, true), f.profit >= 0 ? 'up big' : 'down big')}
       </div><div>
         <h4>&gt; ПРОИЗВОДСТВО</h4>
+        ${line('Доверие города',G.living.trust+'/100')}
+        ${line('Брак',Math.floor(G.flags.defects||0)+' шт.')}
         ${line('Уток выпущено', `${Math.floor(G.ducks)} / ${U.num(G.plan)}`)}
         ${line('Темп', `${Math.round(f.pace)} уток/час`)}
         ${line('Прогноз к 18:00', `≈ ${Math.round(f.ducks)}`, f.ducks >= G.plan ? 'up' : 'down')}
@@ -564,7 +566,7 @@ const UI = (() => {
           <div class="ln"><span>Едет поставок</span><i></i><b>${pending.length ? pending.map(p => `${p.kg} кг в ${U.time(p.t)}`).join(', ') : 'нет'}</b></div>
           ${G.time < G.breakdownUntil ? `<div class="ln down"><span>Конвейер</span><i></i><b>СЛОМАН до ${U.time(G.breakdownUntil)}</b></div>` : ''}
         </div>
-        <p class="room-note">Обычную резину ($3/кг) закупает отдел снабжения — счёт придёт в лоток документов. Срочная — дороже, но приедет быстро.</p>
+        <p class="room-note">Обычную резину ($${(G.mods.quote||3).toFixed(2)}/кг, партия ${G.mods.quota||500} кг) закупает отдел снабжения — счёт придёт в лоток документов. Срочная — дороже, но приедет быстро.</p>
         <ul class="phone-list">${phoneBtn('rubber')}</ul>
       </div>`;
     } else html = head(ROOM.name);
@@ -608,6 +610,7 @@ const UI = (() => {
     const b = ev.target.closest('[data-act]');
     if (!b || b.disabled) return;
     const a = b.dataset.act;
+    if (a === 'respond') { ev.preventDefault(); Living.respond(b.dataset.id); render(true); return; }
     if (a === 'order' || a === 'repay' || a === 'mission') {
       ev.preventDefault();
       if (a === 'order') Office.order(+b.dataset.id);

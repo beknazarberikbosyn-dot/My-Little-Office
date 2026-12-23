@@ -250,6 +250,7 @@ const NPC = (() => {
     const mates = G.emps.filter(o => o !== e && o.state === 'seated' && available(o));
     if (!mates.length || busy.cooler1 || busy.cooler2) return false;
     const o = U.pick(mates);
+    Living.chat(e,o);
     leaveSeat(e); leaveSeat(o);
     claim(e, 'cooler1'); claim(o, 'cooler2');
     const end = G.time + 14;
