@@ -292,7 +292,8 @@ table.mkt { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
 table.mkt th { text-align: left; color: #b8ffc8; font-weight: 500; border-bottom: 1px solid rgba(109,255,138,0.4); padding: 0.2rem 0.3rem; }
 table.mkt td { padding: 0.28rem 0.3rem; border-bottom: 1px dotted rgba(109,255,138,0.2); vertical-align: middle; }
 table.mkt td small { display: block; opacity: 0.75; font-size: 0.66rem; }
-table.mkt td.acts { white-space: nowrap; }
+table.mkt td.acts { white-space: normal; }
+table.mkt .tbtn { white-space: nowrap; margin-block: 0.1rem; }
 canvas.spark { width: 6.4rem; height: 1.6rem; image-rendering: pixelated; display: block; }
 .tbtn {
   background: #0f2a14; color: #9dffb4; border: 1px solid #3a8a4a; font-family: inherit; font-size: 0.72rem;

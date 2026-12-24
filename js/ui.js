@@ -341,7 +341,7 @@ const UI = (() => {
         ${line('Офис и персонал', U.money(other))}
         ${L.chaos ? line('Убытки от хаоса', U.money(L.chaos), 'down') : ''}
         ${L.bribe ? line('«Конверт» от Гусева', U.money(L.bribe, true)) : ''}
-        ${line('Портфель (акции+облигации)', U.money(Market.value()))}
+        ${line('Портфель (все активы)', U.money(Market.value()))}
         <h4>&gt; К ВЫПЛАТЕ В 18:00</h4>
         ${line('Зарплаты', U.money(-f.payroll), 'down')}
         ${line('Аренда и электричество', U.money(-CFG.OVERHEAD), 'down')}
@@ -362,7 +362,7 @@ const UI = (() => {
         ${line('Утечек к ГусьКорп', String(G.leaks), G.leaks ? 'down' : '')}
       </div></div>`;
     } else if (tab === 'market') {
-      html += `<p class="crt-note">Наличные: <b>${U.money(G.cash)}</b>. Покупки акций зависят от наличных в кассе. Облигации до $10 000. Комиссия за каждую сделку указана под ценой. Портфель показан за вычетом комиссии за продажу. Слухи могут не подтвердиться.</p><table class="mkt">
+      html += `<p class="crt-note">Наличные: <b>${U.money(G.cash)}</b>. «Макс.» использует доступную кассу. Облигации погашаются в 18:00 с доходом 3%. Комиссия за каждую сделку указана под ценой. Портфель показан за вычетом комиссии за продажу. Слухи могут не подтвердиться.</p><table class="mkt">
         <tr><th>Бумага</th><th>Цена</th><th>За день</th><th>График</th><th>У вас</th><th></th></tr>`;
       for (const id in G.market.t) {
         const k = G.market.t[id];
@@ -371,16 +371,16 @@ const UI = (() => {
         const pl = val - k.cost;
         html += `<tr>
           <td><b>${id}</b><small>${U.esc(k.name)}</small></td>
-          <td>$${k.price.toFixed(2)}${k.own ? '' : `<small>${Market.fee(k)*100}%</small>`}</td>
+          <td>$${k.price.toFixed(2)}<small>${Market.fee(k)*100}%</small></td>
           <td class="${ch >= 0 ? 'up' : 'down'}">${ch >= 0 ? '▲' : '▼'}${Math.abs(ch).toFixed(1)}%</td>
           <td><canvas class="spark" data-id="${id}" width="64" height="16"></canvas></td>
           <td>${k.shares ? `${k.shares} шт.<small class="${pl >= 0 ? 'up' : 'down'}">${U.money(val)} (${U.money(pl, true)})</small>` : '—'}</td>
-          <td class="acts">${k.own ? '<small>не торгуется</small>' : `<button class="tbtn" data-act="buy" data-id="${id}" data-v="1000">+$1k</button><button class="tbtn" data-act="buy" data-id="${id}" data-v="5000">+$5k</button>${k.shares ? `<button class="tbtn sell" data-act="sell" data-id="${id}">Продать</button>` : ''}`}</td>
+          <td class="acts"><button class="tbtn" data-act="buy" data-id="${id}" data-v="1000">+$1k</button><button class="tbtn" data-act="buy" data-id="${id}" data-v="5000">+$5k</button><button class="tbtn" data-act="buy" data-id="${id}" data-v="max">Макс.</button>${k.shares ? `<button class="tbtn sell" data-act="sell" data-id="${id}">Продать</button>` : ''}</td>
         </tr>`;
       }
       html += `<tr class="bond"><td><b>ОБЛ</b><small>Гособлигации, +3% к 18:00</small></td><td>—</td><td class="up">гарантия</td><td></td>
         <td>${G.market.bonds ? U.money(G.market.bonds) : '—'}</td>
-        <td class="acts"><button class="tbtn" data-act="bond" data-v="1000">+$1k</button><button class="tbtn" data-act="bond" data-v="5000">+$5k</button></td></tr>`;
+        <td class="acts"><button class="tbtn" data-act="bond" data-v="1000">+$1k</button><button class="tbtn" data-act="bond" data-v="5000">+$5k</button><button class="tbtn" data-act="bond" data-v="max">Макс.</button></td></tr>`;
       if (G.market.penny) html += `<tr><td><b>PNNY</b><small>«ПенниДак» от брокера</small></td><td>?</td><td>?</td><td></td><td>${U.money(G.market.penny)}</td><td><small>итог в 18:00</small></td></tr>`;
       html += '</table>';
       const hov = Object.values(G.market.t).map(k => `<li><b>${k.id}</b> — ${U.esc(k.desc)}</li>`).join('');
@@ -624,9 +624,10 @@ const UI = (() => {
     }
     if (a === 'buy' || a === 'sell' || a === 'bond' || a === 'phone') {
       ev.preventDefault();
-      if (a === 'buy') { const n = Market.buy(b.dataset.id, +b.dataset.v); if (n) { Sfx.play('coin'); Sim.log(`Куплено ${n} акций ${b.dataset.id}`); } else { Sfx.play('bad'); toast('Не хватает денег на покупку акции с комиссией.', 'bad'); } }
+      const amount = b.dataset.v === 'max' ? G.cash : Number(b.dataset.v);
+      if (a === 'buy') { const n = Market.buy(b.dataset.id, amount); if (n) { Sfx.play('coin'); Sim.log(`Куплено ${n} шт. ${b.dataset.id}`); } else { Sfx.play('bad'); toast('Не хватает денег на покупку с комиссией.', 'bad'); } }
       if (a === 'sell') { const got = Market.sell(b.dataset.id); if (got) { Sfx.play('coin'); Sim.log(`Продано ${b.dataset.id} на ${U.money(got)}`); } }
-      if (a === 'bond') { if (Market.buyBonds(+b.dataset.v)) { Sfx.play('coin'); Sim.log(`Куплены облигации на ${U.money(+b.dataset.v)}`); } else { Sfx.play('bad'); toast('Не хватает денег или превышен лимит облигаций.', 'bad'); } }
+      if (a === 'bond') { if (Market.buyBonds(amount)) { Sfx.play('coin'); Sim.log(`Куплены облигации на ${U.money(amount)}`); } else { Sfx.play('bad'); toast('Недостаточно денег для покупки облигаций.', 'bad'); } }
       if (a === 'phone') Sim.phoneAction(b.dataset.id);
       render();
     }

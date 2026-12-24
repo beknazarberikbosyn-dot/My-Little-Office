@@ -6,6 +6,7 @@ const Living = (() => {
     edition:[], home:{level:0}, waste:0, completed:0, briefs:[], contacts:{},
   });
   const value = key => G.living.effects.reduce((s,e)=>s+(e[key]||0),0);
+  const quote = () => 3*(100+U.clamp(value('supply'),-15,35))/100;
   function morning() {
     const w=G.living;
     // На фестивале город сам создаёт спрос, даже без участия офиса.
@@ -13,10 +14,9 @@ const Living = (() => {
       w.effects.push({demand:5,until:G.day});
       Sim.addNews({head:'На пруду открылась ярмарка №'+Math.ceil(G.day/7),lede:'Гости скупают плавучие сувениры. Спрос сегодня выше на 5%.',img:'pond',tag:'Афиша'});
     }
-    const supply=U.clamp(value('supply'),-15,35);
-    G.mods.quote=3*(100+supply)/100;
-    G.mods.coop=supply>=20 && w.trust>=60 && w.city>0;
-    G.mods.quota=supply>=20 && !G.mods.coop ? 400 : 500;
+    G.mods.quote=quote();
+    G.mods.coop=G.mods.quote>=3.6 && w.trust>=60 && w.city>0;
+    G.mods.quota=G.mods.quote>=3.6 && !G.mods.coop ? 400 : 500;
     G.mods.demand=U.clamp(value('demand'),-10,15);
     G.price*=1+G.mods.demand/100;
     G.mods.pace=1+U.clamp(value('pace'),-10,10)/100;
@@ -292,5 +292,5 @@ const Living = (() => {
           '<button class="btn" data-act="respond" data-id="'+e.id+'">'+r.action+' · '+U.money(r.cost)+'</button>')+'</div>';
       }).join('')+'</div>';
   }
-  return {initial,morning,close,respond,panel,chat,cityOrder,rules};
+  return {initial,quote,morning,close,respond,panel,chat,cityOrder,rules};
 })();

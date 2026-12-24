@@ -3,11 +3,16 @@
    Курсы и портфель переходят из дня в день, каждый день — свой сценарий с подсказками в газете */
 const Market = (() => {
   const DEFS = [
-    { id: 'QUAK', name: 'Кря Индастриз', price: 24.0, vol: 0.0035, drift: 0, own: true, desc: 'Наша компания. Торговать своими акциями нельзя — совет следит.' },
+    { id: 'QUAK', name: 'Кря Индастриз', price: 24.0, vol: 0.0035, drift: 0, desc: 'Наша компания. На курс влияют выпуск уток, репутация и утечки.' },
     { id: 'GOOS', name: 'ГусьКорп', price: 31.5, vol: 0.005, drift: 0.0002, desc: 'Главный конкурент. Растёт, когда у нас утечки.' },
     { id: 'UTKA', name: 'Утка.ком', price: 88.0, vol: 0.011, drift: 0.0022, desc: 'Интернет-магазин резиновых уток. «Новая экономика!» Прибыли нет.' },
     { id: 'ENGN', name: 'Энергон', price: 54.0, vol: 0.003, drift: 0.0005, desc: 'Энергетический гигант с рейтингом AAA. Очень сложная отчётность.' },
     { id: 'IBN', name: 'Ай-Би-Эн', price: 112.0, vol: 0.0022, drift: 0.0001, desc: 'Скучные надёжные компьютеры. Ничего интересного.' },
+    { id: 'GOLD', name: 'Золото', price: 285, vol: 0.0014, drift: 0, desc: 'Мерные слитки. Казначейство хранит их в сейфе под видом пресс-папье.' },
+    { id: 'SLVR', name: 'Серебро', price: 5.2, vol: 0.0028, drift: 0, desc: 'Серебро для контактов, зеркал и медалей за второе место.' },
+    { id: 'OIL', name: 'Нефть', price: 28, vol: 0.004, drift: 0, desc: 'Баррели нефти. На заводе их называют будущими утками.' },
+    { id: 'COPR', name: 'Медь', price: 17, vol: 0.0023, drift: 0, desc: 'Промышленная медь для проводки и двигателей конвейера.' },
+    { id: 'RUBR', name: 'Каучук', price: 30, vol: 0.003, drift: 0, desc: 'Биржевой каучук реагирует на дефицит. Для склада заказывайте резину через снабжение.' },
   ];
   const STATE_DESC = {
     burst: 'После краха: стоит копейки и бешено скачет. Иногда — слухи о покупателе.',
@@ -69,6 +74,10 @@ const Market = (() => {
       k.hist = k.hist.slice(-120); k.hist.push(k.price);
       k.boost = 0;
     }
+    // В цену входит изменение надбавки поставщиков, без повторного скачка каждый день кризиса.
+    const quote = G.mods.quote || 3;
+    const nextQuote = Living.quote();
+    if (nextQuote !== quote) jump('RUBR', 100 * (nextQuote / quote - 1));
     M.bonds = 0; M.penny = 0; M.pennyWin = U.chance(0.15);
     M.bondsDone = 0; M.pennyDone = 0; M.pennyResult = 0;
     M.ev = plan();
@@ -104,7 +113,7 @@ const Market = (() => {
 
   function buy(id, dollars) {
     const k = G.market.t[id];
-    if (!k || k.own) return 0;
+    if (!k || !Number.isFinite(dollars) || dollars <= 0) return 0;
     const budget = Math.min(dollars, G.cash);
     const n = Math.floor(budget / (k.price * (1 + fee(k))));
     if (n <= 0) return 0;
@@ -127,7 +136,7 @@ const Market = (() => {
     return got;
   }
   function buyBonds(amount) {
-    if (amount <= 0 || G.market.bonds + amount > 10000 || G.cash < amount) return false;
+    if (!Number.isFinite(amount) || amount <= 0 || G.cash < amount) return false;
     Sim.money(-amount, 'invest');
     G.market.bonds += amount;
     return true;
